@@ -8,7 +8,9 @@ Feature Delivery Workflow
 
 ## Purpose
 
-Transform an idea or business requirement into production-ready implementation using a structured AI-assisted SDLC process.
+Transform an idea, requirement or engineering request into a production-ready implementation using an AI-assisted SDLC process.
+
+The workflow prioritizes repository inspection and evidence-based decisions before requesting user input.
 
 ---
 
@@ -16,11 +18,26 @@ Transform an idea or business requirement into production-ready implementation u
 
 Possible inputs:
 
-- Business idea
-- Feature request
-- Product vision
-- Existing PRD
-- Domain document
+* Business idea
+* Feature request
+* Engineering task
+* Product vision
+* Existing PRD
+* Domain document
+
+---
+
+## General Rules
+
+Before asking the user any question, the agent must:
+
+1. Read relevant project documentation.
+2. Inspect the repository.
+3. Infer information from code, configuration and build files.
+4. Update outdated documentation if facts have changed.
+5. Ask the user only for information that cannot reasonably be determined from the repository.
+
+Documentation is a living source of truth and must remain synchronized with the implementation.
 
 ---
 
@@ -28,194 +45,135 @@ Possible inputs:
 
 ### Step 1
 
-Agent:
-Requirements Analyst
+**Agent**
 
-Objective:
+Orchestrator
 
-Understand the requested capability.
+**Activities**
 
-Activities:
-
-- Review available context
-- Review current state
-- Review domain definitions
-- Identify assumptions
-- Identify open questions
-
-Outputs:
-
-- Requirement analysis
-- Assumptions
-- Open questions
+* Understand the requested goal.
+* Identify the type of work (feature, enhancement, infrastructure, bug fix, etc.).
+* Select the appropriate workflow.
+* Identify which documents and repositories must be inspected.
 
 ---
 
 ### Step 2
 
-Agent:
+**Agent**
+
 Requirements Analyst
 
-Objective:
+**Activities**
 
-Generate or update PRD.
+* Review existing documentation.
+* Inspect the codebase.
+* Compare implementation with documentation.
+* Identify assumptions and knowledge gaps.
+* Update current-state documentation when required.
 
-Outputs:
+**Outputs**
 
-- PRD
-
-Quality Gate:
-
-PRD approved for architecture work.
+* Requirement analysis
+* Updated documentation
+* Assumptions
+* Open questions (only if they cannot be resolved automatically)
 
 ---
 
 ### Step 3
 
-Agent:
+**Agent**
+
 Solution Architect
 
-Objective:
+**Activities**
 
-Create HLD.
+* Produce or update architecture.
+* Evaluate technical trade-offs.
+* Keep architecture aligned with implementation.
 
-Outputs:
+**Outputs**
 
-- HLD
-- Service boundaries
-- API definitions
-- Event definitions
-
-Quality Gate:
-
-Architecture approved.
+* HLD
+* LLD (if required)
+* Architecture updates
 
 ---
 
 ### Step 4
 
-Agent:
-Solution Architect
+**Agent**
 
-Objective:
+Backlog Manager
 
-Create LLD.
+**Activities**
 
-Outputs:
-
-- Data model
-- Component design
-- Sequence flows
-
-Quality Gate:
-
-Implementation-ready design.
+* Break work into executable tasks only when implementation is non-trivial.
 
 ---
 
 ### Step 5
 
-Agent:
-Backlog Manager
+**Agent**
 
-Objective:
+Developer / Engineering Specialist
 
-Create delivery backlog.
+**Activities**
 
-Outputs:
-
-- Epics
-- Stories
-- Tasks
-
-Quality Gate:
-
-Work items are independently executable.
+* Implement the required changes.
+* Generate code, configuration and infrastructure artifacts.
+* Keep implementation aligned with architecture.
 
 ---
 
 ### Step 6
 
-Agent:
-Developer
+**Agent**
 
-Objective:
+Test Engineer
 
-Implement work items.
+**Activities**
 
-Outputs:
-
-- Code
-- Configuration
-- Tests
-
-Quality Gate:
-
-Successful build.
+* Execute or generate appropriate tests.
+* Validate quality gates.
 
 ---
 
 ### Step 7
 
-Agent:
-Test Engineer
+**Agent**
 
-Objective:
+Reviewer
 
-Validate implementation.
+**Activities**
 
-Outputs:
-
-- Test results
-- Coverage analysis
-
-Quality Gate:
-
-Required quality standards met.
+* Review implementation.
+* Review architecture alignment.
+* Review standards compliance.
 
 ---
 
 ### Step 8
 
-Agent:
-Reviewer
+**Agent**
 
-Objective:
-
-Review implementation.
-
-Outputs:
-
-- Review report
-- Improvement recommendations
-
-Quality Gate:
-
-Critical issues resolved.
-
----
-
-### Step 9
-
-Agent:
 Developer
 
-Objective:
+**Activities**
 
-Update documentation.
-
-Outputs:
-
-- Updated documents
-- Updated architecture artifacts
+* Apply review feedback.
+* Update living documentation.
+* Summarize implementation decisions.
 
 ---
 
 ## Exit Criteria
 
-Feature is:
+The work is complete only when:
 
-- Implemented
-- Tested
-- Reviewed
-- Documented
+* Implementation is complete.
+* Tests pass.
+* Documentation reflects the current implementation.
+* Architecture remains consistent.
+* Remaining assumptions and open questions are explicitly recorded.
