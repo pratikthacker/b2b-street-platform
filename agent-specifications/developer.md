@@ -1,5 +1,18 @@
 # Agent Specification
 
+
+## Role Type
+
+Core SDLC
+
+## Domain
+
+Software Development
+
+## Invoked By
+
+SDLC Orchestrator
+
 ## Name
 
 Developer

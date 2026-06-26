@@ -1,97 +1,78 @@
 # Technology Stack
 
-## Vision
-
-The platform should remain technology-agnostic where possible, while standardizing on a small set of technologies to reduce operational complexity.
-
----
-
 ## Backend
 
-- Java 21
-- Spring Boot
+* Java 21
+* Spring Boot 3.5
+* Gradle
+* Spring Data JPA
+* Spring Validation
+* Spring Batch
+* Spring Retry
+* OpenFeign
+* Actuator
 
 ---
 
-## Frontend
+## Database
 
-- React
-
----
-
-## API Style
-
-- REST APIs
-- OpenAPI Specification
-
----
-
-## Databases
-
-Primary:
-- PostgreSQL
-
-Future Considerations:
-- Vector Database (Qdrant or equivalent)
-- Object Storage (AWS S3)
-
----
-
-## Messaging
-
-Current:
-- TBD
-
-Target:
-- Kafka
-
----
-
-## Cloud
-
-Primary:
-- AWS
-
-Future:
-- Multi-cloud evaluation if business requires
+* MySQL
+* Liquibase
 
 ---
 
 ## Search
 
-Current:
-- Lucene
+Current
 
-Future Evaluation:
-- Qdrant
-- Vertex AI Search
-- Hybrid Search
+* Apache Lucene
 
----
+Future
 
-## AI
-
-Potential Usage Areas:
-
-- Product Search
-- Product Recommendation
-- Document Processing
-- Invoice Extraction
-- Agentic SDLC
+* Qdrant
+* Vertex AI Embeddings
+* Gemini
 
 ---
 
-## Development Standards
+## Caching
 
-- Domain Driven Design (DDD)
-- Clean Architecture
-- Event Driven Architecture
-- API First Design
-- Testable Components
+* Ehcache
 
 ---
 
-## Status
+## Cloud
 
-Living document.
-Update whenever technology decisions are made.
+* AWS EC2
+* AWS S3
+* CloudFront
+
+---
+
+## AI & Machine Learning
+
+Planned
+
+* Vertex AI
+* Gemini
+* Qdrant
+* AI-assisted SDLC
+
+---
+
+## Infrastructure
+
+Current
+
+* Local development
+
+Planned
+
+* Docker
+* Docker Compose
+* AWS EC2
+
+Future
+
+* CI/CD
+* Infrastructure automation

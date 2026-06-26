@@ -1,73 +1,106 @@
-# Repository Landscape
+# Repositories
 
-## Existing Repositories
+## Overview
 
-### UI Landing Page
+The platform consists of multiple independent repositories.
 
-Purpose:
-Public marketing and onboarding experience.
-
-Technology:
-React
-
-Status:
-Active
+Each repository owns a specific responsibility while sharing common engineering standards defined in this repository.
 
 ---
 
-### UI Client
+## UI Landing
 
-Purpose:
-Authenticated user experience.
+Purpose
 
-Technology:
-React
+Marketing website and landing pages.
 
-Status:
-Active
+Technology
 
----
+* React (planned/current)
 
-### API Gateway
+Status
 
-Purpose:
-Entry point for backend APIs.
-
-Technology:
-Spring Boot
-
-Status:
-Active
+Under development.
 
 ---
 
-### Order Management
+## UI Client
 
-Purpose:
-Order lifecycle management.
+Purpose
 
-Technology:
-Spring Boot
+Primary user-facing B2B web application.
 
-Status:
-Active
+Technology
 
----
+* React (planned/current)
 
-## Planned Repositories
+Status
 
-Potential future repositories:
-
-- Catalog Service
-- Inventory Service
-- Pricing Service
-- Payment Service
-- Notification Service
+Under development.
 
 ---
 
-## Repository Ownership
+## API Gateway
 
-This document represents the current understanding of the platform landscape.
+Purpose
 
-Update whenever repositories are added, merged, retired or significantly changed.
+Single entry point for frontend applications.
+
+Responsibilities
+
+* Authentication
+* Request routing
+* API aggregation
+* Cross-cutting concerns
+
+Status
+
+Under development.
+
+---
+
+## Order Management (OM)
+
+Purpose
+
+Core backend service responsible for order management and currently acting as the primary backend service.
+
+Technology
+
+* Java 21
+* Spring Boot 3.5
+* Gradle
+* MySQL
+* Liquibase
+* Lucene
+* Ehcache
+* OpenFeign
+
+Runtime
+
+* Port: 8082
+* Context Path: /om
+
+External Dependencies
+
+* MySQL
+* AWS S3
+* Google reCAPTCHA
+* IRP APIs
+
+Current State
+
+Runs locally.
+
+Containerization is the current engineering objective.
+
+---
+
+## Future Repositories
+
+* Inventory
+* Catalog
+* Pricing
+* Payments
+* Notifications
+* AI Services
