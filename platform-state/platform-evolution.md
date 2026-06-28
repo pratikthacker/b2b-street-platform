@@ -115,3 +115,28 @@ Phase 4
 Favor incremental evolution over large-scale redesign.
 
 Continuously refine architecture, documentation and implementation based on learning.
+
+---
+
+## Infrastructure Evolution
+
+### Containerization (In Progress)
+
+**Current (June 26, 2026):**
+- Order Management (OM) service containerized
+- Dockerfile: Multi-stage build (JDK build stage, JRE runtime)
+- Docker Compose: Local development setup (OM service, external database)
+- GitHub Actions: Image build validation on push/PR (non-blocking)
+- Configuration: Externalized via .env (no secrets committed)
+
+**Next Steps:**
+1. Validate runtime behavior on EC2 (after Docker Desktop setup complete)
+2. Containerize remaining services (Gateway, catalog, inventory, etc.)
+3. Push validated images to container registry (GHCR/ECR)
+4. Implement Docker-based EC2 deployment (Compose on target instances)
+5. Optimize runtime images (evaluate Alpine/distroless after validating stability)
+
+**Rationale:**
+- Docker-first deployment enables consistency across development, staging, production
+- Incremental CI/CD: existing JAR-based deployments remain functional during transition
+- External database configuration supports both local dev and AWS RDS

@@ -66,8 +66,6 @@ Current
 
 * Local development
 
-Planned
-
 * Docker
 * Docker Compose
 * AWS EC2
