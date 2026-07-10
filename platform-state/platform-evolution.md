@@ -11,9 +11,11 @@ Current repositories:
 
 Current architecture:
 
-- Spring Boot
+- Spring Boot 3.5
 - React
-- PostgreSQL
+- MySQL 8
+- Docker
+- Docker Compose
 
 Current maturity:
 
@@ -120,23 +122,37 @@ Continuously refine architecture, documentation and implementation based on lear
 
 ## Infrastructure Evolution
 
-### Containerization (In Progress)
+### Containerization (Complete)
 
-**Current (June 26, 2026):**
-- Order Management (OM) service containerized
-- Dockerfile: Multi-stage build (JDK build stage, JRE runtime)
-- Docker Compose: Local development setup (OM service, external database)
-- GitHub Actions: Image build validation on push/PR (non-blocking)
-- Configuration: Externalized via .env (no secrets committed)
-
-**Next Steps:**
-1. Validate runtime behavior on EC2 (after Docker Desktop setup complete)
-2. Containerize remaining services (Gateway, catalog, inventory, etc.)
-3. Push validated images to container registry (GHCR/ECR)
-4. Implement Docker-based EC2 deployment (Compose on target instances)
-5. Optimize runtime images (evaluate Alpine/distroless after validating stability)
+**Current (June 28, 2026):**
+- Order Management (OM) service containerized and in production
+- Dockerfile: Runtime-only image (`eclipse-temurin:21-jre`)
+  - Copies pre-built `app.jar` from `build/libs/`
+  - Single-stage, minimal image footprint
+  - ENTRYPOINT: `java -jar /app/app.jar`
+- Docker Compose:
+  - Local development: `docker-compose.yml` (builds from source, uses .env)
+  - Production: `docker-compose.prod.yml` (uses GHCR image, uses .env.prod)
+- GitHub Actions: Production deployment pipeline (`docker-build.yml`)
+  - Builds `app.jar` with `./gradlew bootJar --build-cache`
+  - Creates Docker image with Docker Buildx
+  - Pushes to GHCR (`ghcr.io/pratikthacker/easylyf-om:latest`)
+  - Deploys to EC2 via SSH (docker compose pull && docker compose up -d)
+- Configuration: Externalized via .env files (not committed to Git)
+- Legacy workflows: JAR-based deployment via SCP (backup only, not primary)
 
 **Rationale:**
-- Docker-first deployment enables consistency across development, staging, production
-- Incremental CI/CD: existing JAR-based deployments remain functional during transition
-- External database configuration supports both local dev and AWS RDS
+- Separation of Concerns: Gradle compiles, Docker packages, GitHub Actions orchestrates
+- Build efficiency: Docker only packages pre-built artifacts, reducing image build time
+- Artifact repository: GHCR enables image versioning and caching
+- Deployment orchestration: Docker Compose on EC2 provides consistent runtime environment
+- Secrets management: Environment files externalized, not committed to version control
+
+**Next Steps:**
+1. Containerize remaining services (Gateway, catalog, inventory, etc.)
+2. Implement AWS Secrets Manager integration for production secrets
+3. Evaluate runtime image optimization (Alpine/distroless) after validating stability
+4. Add health checks and readiness probes for advanced orchestration
+5. Plan ECS migration for container orchestration (future growth)
+
+**Reference**: See [Deployment Strategy Architecture Decision](../architecture/decisions/deployment-strategy.md) for detailed rationale and design decisions.

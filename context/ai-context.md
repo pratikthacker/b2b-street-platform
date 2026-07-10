@@ -20,17 +20,22 @@ The platform is under active development and architecture is expected to evolve 
 
 Establish an AI-driven software delivery process capable of producing production-ready engineering artifacts.
 
-The immediate goal is to containerize the Order Management (OM) service using the defined AI SDLC workflow.
+Order Management (OM) is containerized and deployed to production. Focus now is on:
+1. Standardizing deployment approach across all services
+2. Extending containerization pattern to remaining services
+3. Advancing domain capabilities (catalog, inventory, pricing)
 
 ---
 
 ## Current Priorities
 
-1. Containerize Order Management
-2. Deploy Order Management to AWS EC2
-3. Replace Lucene with Qdrant for semantic search
-4. Build AI-powered product search
-5. Develop remaining B2B platform capabilities
+1. ✅ Containerize Order Management (COMPLETE)
+2. ✅ Deploy Order Management to AWS EC2 (COMPLETE)
+3. → Migrate API Gateway to Docker containerization (IN PROGRESS)
+4. → Configure UI services for static deployment
+5. → Replace Lucene with Qdrant for semantic search
+6. → Build AI-powered product search
+7. → Develop remaining B2B platform capabilities
 
 ---
 

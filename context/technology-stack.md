@@ -49,6 +49,23 @@ Future
 
 ---
 
+## CI/CD
+
+Current
+
+* GitHub Actions
+* Docker Buildx
+* GitHub Container Registry (GHCR)
+
+---
+
+## Containerization
+
+* Docker
+* Docker Compose
+
+---
+
 ## AI & Machine Learning
 
 Planned
@@ -65,12 +82,13 @@ Planned
 Current
 
 * Local development
-
-* Docker
-* Docker Compose
-* AWS EC2
+* Docker (containerization)
+* Docker Compose (orchestration)
+* AWS EC2 (deployment target)
+* GitHub Actions (CI/CD pipeline)
 
 Future
 
-* CI/CD
-* Infrastructure automation
+* AWS Secrets Manager (secrets management)
+* Infrastructure as Code (Terraform)
+* AWS ECS (container orchestration)
