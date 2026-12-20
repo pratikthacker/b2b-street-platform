@@ -2,74 +2,55 @@
 
 ## Repository Purpose
 
-This repository is the AI-assisted SDLC knowledge base for the B2B Street Platform.
+This repository is the spec-driven development and SDLC knowledge base for the B2B Street Platform.
 
-It serves as the primary source of truth for product vision, architecture, engineering standards, AI agent specifications and software delivery workflows.
+It serves as the primary source of truth for product vision, verified architecture, domain invariants, engineering standards, AI agent specifications, and delivery workflows.
 
 ---
 
 ## Current Development Stage
 
-Platform Foundation
+Early-stage platform operating on a **single production server** (no separate dev/QA environment).
 
-The platform is under active development and architecture is expected to evolve continuously.
-
----
-
-## Current Objective
-
-Establish an AI-driven software delivery process capable of producing production-ready engineering artifacts.
-
-Order Management (OM) is containerized and deployed to production. Focus now is on:
-1. Standardizing deployment approach across all services
-2. Extending containerization pattern to remaining services
-3. Advancing domain capabilities (catalog, inventory, pricing)
+Architecture evolves incrementally while preserving simplicity, low infrastructure cost, and clean domain boundaries.
 
 ---
 
-## Current Priorities
+## Core Architectural Facts
 
-1. ✅ Containerize Order Management (COMPLETE)
-2. ✅ Deploy Order Management to AWS EC2 (COMPLETE)
-3. → Migrate API Gateway to Docker containerization (IN PROGRESS)
-4. → Configure UI services for static deployment
-5. → Replace Lucene with Qdrant for semantic search
-6. → Build AI-powered product search
-7. → Develop remaining B2B platform capabilities
+- Dedicated supplier storefronts and the future B2B Street marketplace share a **single codebase**.
+- **Tenant** is the branding/visibility boundary; **Company** is the business data boundary; **User** is globally unique (see [`architecture/decisions/multi-tenancy.md`](../architecture/decisions/multi-tenancy.md)).
+- `easylyf-om` is the core backend service (containerized with Docker + GHCR + Docker Compose).
+- `easylyf-gateway` is the reactive WebFlux entry point (currently JAR-based deployment; Docker migration planned).
+- `b2b-street-client-ui` uses SolidJS 2.0 RC (static/SSR build via Vite + pnpm).
+- `b2b-street-landing-ui` uses React 19 (static build via Vite).
 
 ---
 
 ## Engineering Principles
 
-* AI-first software delivery
-* Living documentation
-* Incremental architecture
-* Domain-driven design
-* Externalized configuration
-* Production-ready engineering
-* Simplicity over unnecessary complexity
+- Spec-driven, AI-assisted software delivery
+- Living, verified documentation (accuracy over volume)
+- Incremental architecture & simplicity over unnecessary complexity
+- Domain-driven design
+- Externalized configuration (no secrets in Git)
+- Production-ready, cost-aware engineering
 
 ---
 
 ## Constraints
 
-* Single developer project
-* Java 21
-* Spring Boot 3.5
-* Gradle
-* MySQL
-* AWS Cloud
-* Docker-first deployment
+- Small team / founder-led backend with dedicated UI developer
+- Single production AWS EC2 environment (cost-sensitive)
+- Java 21, Spring Boot 3.5, Gradle, MySQL, Liquibase
+- AWS Cloud (EC2, S3, CloudFront)
 
 ---
 
 ## AI Working Rules
 
-When assisting development:
-
-* Prefer modifying existing documents over creating new ones.
-* Keep architecture and documentation synchronized with implementation.
-* Avoid duplicating information.
-* Produce production-quality engineering artifacts.
-* Explain architectural trade-offs before implementation.
-* Keep solutions simple unless complexity is justified.
+- Inspect target source code before proposing changes or documenting behavior.
+- Prefer updating existing documents over creating new ones.
+- Record durable standards and invariants only — never one-time bug fixes or task logs.
+- Explain architectural trade-offs before implementation.
+- Keep solutions simple unless complexity is justified.

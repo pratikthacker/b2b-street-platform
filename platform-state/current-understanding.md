@@ -1,113 +1,42 @@
 # Current Understanding
 
-## Current Platform State
+## Platform State
 
-The platform is in an early-stage evolution phase.
-
-The objective is to gradually evolve toward a scalable B2B commerce platform.
+B2B Street is an early-stage B2B commerce platform running on a single production AWS EC2 server (no separate dev/QA environment), evolving incrementally toward both dedicated supplier storefronts and a shared multi-supplier marketplace on a single codebase.
 
 ---
 
-## Existing Capabilities
+## Implemented Modules
 
-### Customer Experience
-
-- Landing Page
-- Client Portal
+### Frontend
+- **`b2b-street-landing-ui`**: React 19 / Vite 7 marketing site.
+- **`b2b-street-client-ui`**: SolidJS 2.0 RC / Vite 8 / Tailwind v4 / daisyUI 5 B2B web app (supplier admin & buyer storefront).
 
 ### API Layer
+- **`easylyf-gateway`**: Spring Cloud Gateway Server WebFlux (`:8080`) handling JWT validation, tenant header forwarding, and coarse role checks.
 
-- API Gateway
-
-### Order Domain
-
-- Order Management
-
----
-
-## Missing or Incomplete Capabilities
-
-- Catalog Management
-- Inventory Management
-- Pricing Engine
-- Promotions
-- Seller Onboarding
-- Payments
-- Logistics
-- Analytics
+### Core Backend (`easylyf-om`, `:8082/om`)
+Existing domain packages verified in `src/main/java/com/easylyf/om`:
+- Catalog & Products (`brand`, `catalog`, `category`, `product`, Excel batch import)
+- Pricing & Promotions (`pricelist`, `pricing`, `offer`)
+- Ordering & Fulfillment (`cart`, `order`, `invoice`, `irp` sandbox config, `transport`)
+- Inventory (`inventory`)
+- Company, Customer & Auth (`company`, `customer`, `authorization`, `admin`, `backoffice`)
+- Analytics, Search & Notifications (`dashboard`, `search` via Qdrant + Gemini embeddings, `notification` via Firebase, `s3`, `upi`)
 
 ---
 
-## Current Constraints
+## Deployment Status
 
-### Infrastructure - Service Deployment Status
-
-#### Order Management (OM) - Containerized ✓
-- **Dockerfile**: Runtime image only (`eclipse-temurin:21-jre`)
-- **COPY pre-built** `app.jar` from `build/libs/`
-- **docker-compose.yml**: Local development
-- **docker-compose.prod.yml**: Production deployment
-- **GitHub Actions**: Primary `docker-build.yml` workflow
-- **Image Registry**: GHCR (ghcr.io/pratikthacker/easylyf-om)
-- **Status**: Deployed to production
-
-#### API Gateway - Legacy Deployment (Not Containerized)
-- **Deployment**: SCP-based JAR deployment (legacy approach)
-- **Workflows**: `deploy-staging.yml`, `deploy-production.yml`
-- **Status**: Under development
-- **Note**: Should be migrated to Docker pattern for consistency
-
-#### UI Services (Landing Page, Client Portal)
-- **Technology**: React/Vite
-- **Deployment**: Static build to AWS S3/CloudFront
-- **Status**: Under development
-
-### CI/CD Pipeline Strategy
-
-- **Modern Approach (OM reference implementation)**:
-  1. Gradle builds `app.jar` with `./gradlew bootJar --build-cache`
-  2. GitHub Actions creates Docker image using Docker Buildx
-  3. Image pushed to GHCR
-  4. Deployed to EC2 via SSH using `docker compose pull && docker compose up -d`
-
-- **Legacy Approach (Gateway - to be migrated)**:
-  1. GitHub Actions builds JAR with `./gradlew build`
-  2. SCP JAR to EC2
-  3. Execute deployment script on EC2
-
-### Platform Maturity
-
-- Limited domain modelling completed
-- Platform architecture still evolving
-- Containerization started with OM service (reference implementation)
-- Gateway and UI services need Docker standardization
-- AI-assisted SDLC approach under exploration
+| Service | Deployment Pattern | Notes |
+|---|---|---|
+| `easylyf-om` | Docker + GHCR + Docker Compose on EC2 | Reference containerization pattern |
+| `easylyf-gateway` | Legacy JAR deployment (`deploy-staging.yml`, `deploy-production.yml`) | Docker migration planned |
+| `b2b-street-client-ui` | Static/SSR Vite build | Behind CloudFront / Nginx |
+| `b2b-street-landing-ui` | Static Vite build | AWS S3 / CloudFront |
 
 ---
 
-## Current Priorities
+## Note
 
-1. Define platform vision
-2. Define business domains
-3. Establish architecture principles
-4. **Containerize remaining services (OM complete, Gateway pending)**
-5. Create reusable AI workflows
-6. Incrementally build platform capabilities
-
----
-
-## Notes
-
-This document intentionally captures current understanding rather than absolute truth.
-
-Update frequently.
-
-### Recent Updates (June 28, 2026)
-
-- Documentation audit completed - all deployment information synchronized with implementation
-- Dockerfile confirmed as runtime-only (not multi-stage)
-- GitHub Actions `docker-build.yml` confirmed as PRIMARY production deployment pipeline
-- GHCR (GitHub Container Registry) confirmed as image repository
-- Docker Compose confirmed as EC2 orchestration mechanism
-- Legacy JAR-based deployment workflows documented as secondary fallback
-- All containerization and CI/CD documentation updated
+This document captures verified current state only — update it when major architecture, stack, or deployment changes land.

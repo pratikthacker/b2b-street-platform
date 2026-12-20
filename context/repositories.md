@@ -1,179 +1,49 @@
 # Repositories
 
-## Overview
-
-The platform consists of multiple independent repositories.
-
-Each repository owns a specific responsibility while sharing common engineering standards defined in this repository.
+Each repository owns a specific responsibility while sharing standards and domain rules defined in `b2b-street-platform`.
 
 ---
 
-## UI Landing
+## `b2b-street-landing-ui` (UI Landing)
 
-### Purpose
-Marketing website and landing pages.
-
-### Technology
-* React
-* TypeScript
-* Vite
-
-### Deployment
-* Static build (npm run build)
-* AWS CloudFront / S3
-
-### Status
-Under development.
+- **Purpose**: Marketing website and landing pages.
+- **Stack**: React 19, React Router 7, Jotai, Tailwind CSS v4, Vite 7, TypeScript 5.9.
+- **Build**: `npm run build` (`tsc -b && vite build --mode production`).
+- **Deployment**: Static assets served via AWS S3 / CloudFront.
 
 ---
 
-## UI Client
+## `b2b-street-client-ui` (UI Client)
 
-### Purpose
-Primary user-facing B2B web application.
-
-### Technology
-* React
-* TypeScript
-* Vite
-
-### Deployment
-* Static build (npm run build)
-* AWS CloudFront / S3
-
-### Status
-Under development.
+- **Purpose**: Primary B2B web application (supplier admin & buyer storefront).
+- **Stack**: SolidJS 2.0 RC (`solid-js`, `@solidjs/web`), `@tanstack/solid-query` v6 RC, `@tanstack/solid-router` v2 RC, `@formisch/solid`, Valibot, Tailwind CSS v4, daisyUI 5, Axios, pdfmake, Vite 8, `vite-plugin-pwa`, TypeScript 5.9, `pnpm` (`packageManager: pnpm@12.16.1`).
+- **Build & Checks**: `pnpm typecheck`, `pnpm build`, `pnpm format:check` (repo-level Solid 2.0 conventions live in `b2b-street-client-ui/AGENTS.md`).
+- **Deployment**: Static/SSR build via Vite, served behind CloudFront / Nginx.
 
 ---
 
-## API Gateway
+## `easylyf-gateway` (API Gateway)
 
-### Purpose
-Single entry point for frontend applications.
-
-### Responsibilities
-* Authentication
-* Request routing
-* API aggregation
-* Cross-cutting concerns
-
-### Technology
-* Java 21
-* Spring Boot 3.5.3
-* Spring Cloud Gateway
-* Gradle
-* R2DBC (MySQL)
-
-### Deployment
-* **Current**: Legacy SCP-based JAR deployment
-  - Workflows: `deploy-staging.yml`, `deploy-production.yml`
-  - Builds JAR with `./gradlew build`
-  - SCP JAR to EC2
-  - Executes deployment script on EC2
-* **Planned**: Docker containerization (not yet implemented)
-
-### Runtime
-* Port: 8080 (default)
-
-### External Dependencies
-* MySQL
-* Other backend services
-
-### Status
-Under development.
-
-**Note**: Gateway deployment currently uses legacy JAR-based approach. Docker containerization is planned for standardization with OM service.
+- **Purpose**: Reactive single entry point for API traffic.
+- **Responsibilities**: JWT validation, tenant header forwarding, coarse role-based route gating, request routing.
+- **Stack**: Java 21, Spring Boot 3.5.3, Spring Cloud 2025.0.0 (`spring-cloud-starter-gateway-server-webflux`), Spring Security WebFlux, R2DBC MySQL (`io.asyncer:r2dbc-mysql`), JJWT `0.12.6`, AWS SDK `socialmessaging`, Passay `1.6.6`, Gradle.
+- **Runtime**: Port `8080` (default).
+- **Deployment**:
+  - Current workflows: `deploy-staging.yml`, `deploy-production.yml` (JAR-based deployment).
+  - Planned: standardize on Docker + GHCR + Docker Compose pattern used by `easylyf-om`.
 
 ---
 
-## Order Management (OM)
+## `easylyf-om` (Order Management)
 
-### Purpose
-Core backend service responsible for order management.
-
-### Technology
-* Java 21
-* Spring Boot 3.5
-* Gradle
-* MySQL
-* Liquibase
-* Apache Lucene
-* Ehcache
-* OpenFeign
-
-### Deployment
-* **Current**: Modern Docker + Docker Compose + GitHub Actions
-  - Workflow: `docker-build.yml` (primary)
-  - Builds JAR with `./gradlew bootJar --build-cache`
-  - Docker image: Runtime-only (`eclipse-temurin:21-jre`)
-  - Image registry: GHCR (`ghcr.io/pratikthacker/easylyf-om`)
-  - Orchestration: Docker Compose on EC2
-  - Local dev: `docker compose up --build -d`
-  - Production: `docker compose pull && docker compose up -d`
-
-### Runtime
-* Port: 8082
-* Context Path: /om
-
-### External Dependencies
-* MySQL
-* AWS S3 (product images)
-* Google reCAPTCHA
-* IRP APIs (e-invoice)
-
-### Status
-Containerized and deployed to production.
-
-**Note**: This is the reference implementation for containerization. Other services should follow this pattern.
+- **Purpose**: Core backend monolith covering B2B commerce domains (`admin`, `authorization`, `backoffice`, `brand`, `cart`, `catalog`, `category`, `company`, `customer`, `dashboard`, `inventory`, `invoice`, `irp`, `notification`, `offer`, `order`, `pricelist`, `pricing`, `product`, `s3`, `search`, `transport`, `upi`).
+- **Stack**: Java 21, Spring Boot 3.5.0, Spring Cloud 2025.0.0, Spring Data JPA, Spring Validation, Spring Batch + Apache POI / `spring-batch-excel` / `jxls-poi`, Spring Retry, OpenFeign (`feign-hc5`), Springdoc OpenAPI `2.8.8`, ModelMapper `3.2.3`, MySQL (`mysql-connector-j`), Liquibase, Hibernate JCache + Ehcache `3.10.8`, Qdrant (`io.qdrant:client:1.18.2`), Spring AI `1.1.0` (`spring-ai-starter-model-openai` configured for Gemini embeddings), AWS S3 SDK v2, Firebase Admin `9.4.3`, Actuator, Gradle.
+- **Runtime**: Port `8082` (default), context path `/om`.
+- **Packaging**: `bootJar` outputs `app.jar`.
+- **Deployment**: Docker runtime image (`eclipse-temurin:21-jre`) built via GitHub Actions, pushed to GHCR (`ghcr.io/pratikthacker/easylyf-om`), orchestrated via Docker Compose on AWS EC2 with externalized `.env` config.
 
 ---
 
-## Future Repositories
+## `b2b-street-platform` (Knowledge Base & SDLC)
 
-* Catalog
-* Inventory
-* Pricing
-* Payments
-* Notifications
-* AI Services
-
----
-
-## Deployment Strategy
-
-### Current Pattern (OM Service)
-
-1. **Separation of Concerns**
-   - Gradle (GitHub Actions): Compiles and builds executable JAR
-   - Docker: Packages pre-built JAR into container image
-   - Reduces Docker build time and improves caching
-
-2. **Artifact Repository**
-   - GitHub Container Registry (GHCR) for image storage
-   - Versioning by commit SHA and `latest` tag
-
-3. **Orchestration**
-   - Docker Compose for EC2 deployment
-   - Environment variables from external `.env` file
-
-4. **Secrets Management**
-   - Environment files (`.env.prod`) not committed to Git
-   - Located on EC2 instance
-   - Future: AWS Secrets Manager integration
-
-### Legacy Pattern (Gateway - To Be Migrated)
-
-- SCP JAR to EC2
-- Execute deployment script on EC2
-- Not recommended for new services
-- Should be migrated to Docker pattern
-
----
-
-## Standardization Goals
-
-1. All backend services should use Docker + Docker Compose deployment
-2. All services should push images to GHCR for artifact repository
-3. GitHub Actions should manage build, push, and deployment
-4. Environment variables should be externalized, not committed
-5. Local development should use Docker Compose for consistency
+- **Purpose**: Spec-driven development knowledge base, architecture decisions, domain rules, engineering standards, agent specs, and workflow templates.
