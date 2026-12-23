@@ -40,7 +40,7 @@ Architecture evolves incrementally while preserving simplicity, low infrastructu
 
 ## Constraints
 
-- Small team / founder-led backend with dedicated UI developer
+- Small team
 - Single production AWS EC2 environment (cost-sensitive)
 - Java 21, Spring Boot 3.5, Gradle, MySQL, Liquibase
 - AWS Cloud (EC2, S3, CloudFront)
