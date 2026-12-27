@@ -2,7 +2,7 @@
 
 This folder is the session-by-session delivery plan for [the Phase 1 payment specification](../phase-1-spec.md). The specification is the product and architecture source of truth; these slice files turn it into four reviewable implementation sessions. If a slice reveals a necessary change to an accepted decision, update the specification and the affected slice together before implementation proceeds.
 
-Each child folder is one session covering refinement, code inspection, implementation, focused verification, and manual review. The slices are ordered by dependency. Slice 1 implementation is complete and its API/resolution contract is carried into Slice 2. Its local OpenAPI snapshot is refreshed; the browser verification is tracked separately from implementation completion.
+Each child folder is one session covering refinement, code inspection, implementation, focused verification, and manual review. The slices are ordered by dependency. Slice 1 implementation is complete and its API/resolution contract is carried into Slice 2. Its local OpenAPI snapshot is refreshed, and the browser pass verified the gateway-not-configured flow; ready-gateway editing remains unverified until the admin-managed capability is available.
 
 ## Decisions already recorded
 
@@ -23,7 +23,7 @@ Each child folder is one session covering refinement, code inspection, implement
 
 ## Delivery order
 
-1. [Supplier payment policy management](01-supplier-payment-policy/slice.md) — **implementation complete**; policy records, direct customer assignment, default inheritance, and fee-setting contract; maps to ST-PAY-01, ST-PAY-02, and ST-PAY-15. Local OpenAPI snapshot refreshed; browser verification pending.
+1. [Supplier payment policy management](01-supplier-payment-policy/slice.md) — **implementation complete**; policy records, direct customer assignment, default inheritance, and fee-setting contract; maps to ST-PAY-01, ST-PAY-02, and ST-PAY-15. Local OpenAPI snapshot refreshed; gateway-not-configured browser flow verified.
 2. [Checkout payment requirements](02-checkout-payment-requirements/slice.md) — cart checkout obligation and order snapshot; maps to ST-PAY-03, ST-PAY-07, and ST-PAY-08.
 3. [Payment attempt and provider flow](03-payment-attempt-provider-flow/slice.md) — Easebuzz integration and reliable attempt lifecycle; maps to ST-PAY-04 through ST-PAY-06, ST-PAY-08, ST-PAY-09, ST-PAY-11, ST-PAY-14, and ST-PAY-17.
 4. [Expiry cancellation and shared visibility](04-expiry-cancellation-and-visibility/slice.md) — expiry, cancellation reason, and reconciliation; maps to ST-PAY-10, ST-PAY-12, and ST-PAY-13.

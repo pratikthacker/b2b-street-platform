@@ -4,7 +4,7 @@
 
 ## Status
 
-Product behavior, coding design, and source implementation are complete. The local OM OpenAPI snapshot is refreshed; browser verification remains a follow-up check for PR readiness. No backend Gradle build was run, per the user's instruction to skip it.
+Product behavior, coding design, and source implementation are complete. The local OM OpenAPI snapshot is refreshed. The browser pass verified the gateway-not-configured state, customer filter, customer policy tab, and mobile layout; the ready-gateway editing path remains unavailable until an admin-managed gateway capability is configured. No backend Gradle build was run, per the user's instruction to skip it.
 
 ## Outcome
 
