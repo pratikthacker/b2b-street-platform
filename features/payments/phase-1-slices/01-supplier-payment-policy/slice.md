@@ -4,7 +4,7 @@
 
 ## Status
 
-Product behavior, coding design, and source implementation are complete. Local OM OpenAPI snapshot refresh and browser verification are follow-up checks for PR readiness; no backend Gradle build was run, per the user's instruction to skip it.
+Product behavior, coding design, and source implementation are complete. The local OM OpenAPI snapshot is refreshed; browser verification remains a follow-up check for PR readiness. No backend Gradle build was run, per the user's instruction to skip it.
 
 ## Outcome
 

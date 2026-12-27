@@ -2,7 +2,7 @@
 
 ## Status
 
-Product and architecture decisions recorded so far are summarized below. Slice 1 policy management has been implemented and is ready for review; local OpenAPI snapshot refresh and browser verification remain pending because the local services are not running. Slices 2–4 remain planned. The [integrated slices](phase-1-slices/README.md) are the delivery plan. This specification is canonical when a slice is unclear; update both together when a refinement changes an accepted decision.
+Product and architecture decisions recorded so far are summarized below. Slice 1 policy management has been implemented and is ready for review; the UI OpenAPI snapshot has been refreshed from the local OM service, and the localhost browser pass remains pending. Slices 2–4 remain planned. The [integrated slices](phase-1-slices/README.md) are the delivery plan. This specification is canonical when a slice is unclear; update both together when a refinement changes an accepted decision.
 
 ## 1. Product Goal
 
