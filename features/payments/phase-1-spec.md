@@ -2,7 +2,7 @@
 
 ## Status
 
-Product and architecture decisions recorded so far are summarized below. Slice 1 policy management has been implemented and is ready for review. The UI OpenAPI snapshot has been refreshed from the local OM service, and the browser pass verified the gateway-not-configured flow. Ready-gateway policy editing remains unverified because the local capability adapter reports `NOT_CONFIGURED`. Slices 2–4 remain planned. The [integrated slices](phase-1-slices/README.md) are the delivery plan. This specification is canonical when a slice is unclear; update both together when a refinement changes an accepted decision.
+Product and architecture decisions recorded so far are summarized below. Slice 1 policy management has been implemented and merged. The UI OpenAPI snapshot has been refreshed from the local OM service, and the browser pass verified the gateway-not-configured flow. Ready-gateway policy editing remains unverified because the local capability adapter reports `NOT_CONFIGURED`. Slices 2–5 remain planned. The [integrated slices](phase-1-slices/README.md) are the delivery plan. This specification is canonical when a slice is unclear; update both together when a refinement changes an accepted decision.
 
 ## 1. Product Goal
 
@@ -16,7 +16,9 @@ Let a customer pay for a supplier's cart order through a payment provider when t
 - Easebuzz is the phase-one payment provider. The provider adapter boundary remains open for additional providers in later phases.
 - Named payment policies define reusable terms and are assigned directly to customers; each customer has at most one assigned policy. Other customers use the supplier-wide default policy. Phase 1 terms are pay later or required upfront payment (full amount or a configured minimum percentage); optional online payment is deferred to a future phase.
 - For pay-later terms, B2B Street places the order through the existing direct checkout path without collecting or tracking subsequent payment.
-- Supplier payment-attempt expiry after a configurable duration. Expiry of a required unpaid upfront attempt automatically cancels the order and shows the reason to customer and supplier.
+- Required-upfront cart checkout creates an order in `PAYMENT_PENDING`. Verified required payment moves it to `PLACED`; supplier fulfillment is blocked until that transition. A supplier may cancel an unpaid pending order when it cannot fulfill it, with a reason and immediate inventory release. Customer abandonment waits for the order-level expiry.
+- Required-payment window duration configured per supplier gateway by B2B Street platform administrators. Starting each permitted retry resets the current order-level deadline using the snapshotted duration; the provider attempt may expire sooner. Allow at most three provider attempts per order, including the initial attempt. Expiry of the current order window or failure/cancellation of the third attempt cancels the unpaid order, releases reserved inventory, and shows the reason to customer and supplier.
+- Versioned supplier-applied changes to cart-origin orders for pre-invoice shortages, substitutions, and agreed additions; durable before/after audit history visible to customer and supplier; and per-dispatch fulfillment quantities. Customer approval in B2B Street is not required. The gateway amount received at checkout remains an immutable advance record; Phase 1 does not adjust it when final supply differs.
 - One supplier-wide payment gateway fee responsibility setting, subject to provider capability and applicable payment-method rules. It is not configured per customer or group.
 - B2B Street system-admin management of supplier gateway credentials. Initial credential provisioning may use controlled database operations; no public credential-management API is required for the first rollout.
 - Durable payment and order records, webhook processing, signature verification, retries, and operational reconciliation.
@@ -27,13 +29,15 @@ Let a customer pay for a supplier's cart order through a payment provider when t
 - Payment collection for supplier-created orders (design for a later extension, but no phase-one UI or flow).
 - Platform collection, escrow, or split settlement.
 - Credit limits, credit periods, due-date calculation, accounts receivable, and automated or manual tracking of any amount paid outside B2B Street.
-- Manual cancellation before capture, refund workflows, partial refunds, chargebacks, and supplier settlement payouts beyond recording provider status needed for reconciliation. These need separate stories/spec decisions before a later release if required.
+- Immediate customer cancellation of a `PAYMENT_PENDING` order (customer abandonment waits for expiry), chargebacks, post-delivery return/quality-claim workflows, supplier settlement payouts, and tracking supplier/customer credits or offline payments. All refund, top-up, and other gateway payment-adjustment flows are out of scope. Supplier cancellation of an unpaid pending order is in scope.
+- Commercial amendments after an invoice has been issued and statutory invoice/credit-note adjustment workflows are out of scope. The supplier remains responsible for any required accounting action in its accounting software.
 - Multiple provider selection or automatic fallback in checkout. The model should allow more providers later; phase one integrates one provider only.
 
 ## 3. Actors
 
 - Customer user: submits a cart order and pays the required upfront amount when policy requires it.
-- Supplier owner: initially manages payment policy and fee responsibility; permission checks should allow later decomposition into supplier roles.
+- Supplier owner: initially manages payment policy and fee responsibility, proposes order amendments, records dispatch quantities, and may cancel an unpaid payment-pending order if unable to fulfill; permission checks should allow later decomposition into supplier roles.
+- Customer user: sees the current order revision, supplier-applied changes with before/after values, actor, reason, and time, actual dispatch quantities, and the original gateway amount received as an advance.
 - B2B Street system administrator: provisions and manages supplier gateway configuration.
 - Payment provider: creates payment orders, presents enabled payment methods, and reports results via signed callback/webhook.
 
@@ -53,14 +57,19 @@ Easebuzz readiness is derived from B2B Street system-admin-managed gateway confi
 
 ### 4.2 Amount and lifecycle semantics
 
-- Order value is calculated by existing OM pricing logic and is not changed by payment processing.
-- When online payment is required, the provider charge is the full order amount or the supplier-configured upfront percentage, calculated from the persisted order total using a documented currency rounding rule.
+- Order value is calculated by existing OM pricing logic and is not changed by payment processing. The payment calculation basis is the persisted `Orders.totalOrderValue` at checkout, including every component the existing calculation puts in that grand total (line pricing/discounts, GST treatment, and applicable freight/labour charges and taxes). Do not add a separate component outside the existing grand total; current `OrderCalculationService` sets `roundOffAmount` to zero.
+- Phase 1 order and gateway currency is INR only; currency conversion is out of scope.
+- For a 100% upfront policy, require the exact persisted grand total to paise. For a 1–99% upfront policy, calculate the configured percentage and round the amount due to the nearest whole rupee using `HALF_UP` for positive values. Snapshot `remainingAtCheckout` as the exact order total minus the amount due. This remainder is a checkout calculation only, not an accounts-receivable, due-date, or subsequent payment record.
 - Gateway fee, if any, is a separately itemized payment amount and does not alter product, tax, freight, or order value fields.
 - A payment-required checkout creates a durable order/payment obligation before redirecting to provider checkout. It must not be treated as supplier-fulfillable until the required upfront amount is confirmed.
+- A required-upfront cart order is `PAYMENT_PENDING` until server-verified payment meets the snapshotted requirement, then becomes `PLACED`. Failed attempts do not reset the order to pay later. Each permitted retry creates a new attempt window using the snapshotted supplier duration; at most three attempts total are allowed per order.
+- Supplier-applied pre-invoice order changes are versioned and audited atomically, with no customer approval step. Preserve before/after order values, line/charge changes, supplier actor, reason, and timestamp; show the history in customer and supplier order views. Keep the original checkout total and gateway amount received immutable, and keep each commercial revision and actual dispatched quantities separately traceable.
+- The gateway amount received remains an advance against the eventual supply even if supplier-applied revisions or dispatch quantities change the order value. The supplier reconciles any commercial difference, refund, or extra collection in its accounting software. B2B Street must not label the online capture as settlement of the final supply or invent a balance due.
+- Preserve each issued invoice as an immutable document. Do not amend an invoiced order commercially in Phase 1 or generate credit/debit note adjustments; surface the actual fulfillment quantities separately and leave statutory/accounting adjustments to the supplier's accounting workflow.
 - Gateway browser success is not authoritative. Server-side signature verification plus provider status/webhook reconciliation determines payment success.
-- Payment attempt expiry prevents further payment against that attempt. Expiry of a required unpaid upfront attempt automatically cancels the order and persists a clear reason visible to customer and supplier. Late success after expiry must be reconciled explicitly and must not silently create duplicate orders or apply money twice.
+- Each payment attempt stores the current order-level deadline derived from the supplier-specific duration snapshotted for the order, plus its provider-specific deadline when shorter. A retry is allowed only after the previous attempt reaches a terminal failed/cancelled state, before the current order deadline, and while fewer than three attempts have been created; starting it resets the order deadline using the same duration. Expiry of the current order deadline cancels an unpaid order and releases inventory. If the third attempt fails or is cancelled, no further retry is available and the order is cancelled; if it remains in progress, it can finish until its own provider/order deadline. Late success after cancellation/expiry must be reconciled explicitly and must not silently create duplicate orders or apply money twice.
 - For pay later, checkout places the order without creating a payment attempt. Any COD, direct bank payment, or other collection arrangement is managed by the supplier outside B2B Street.
-- If the supplier requests a partial upfront amount, B2B Street records the amount collected through the gateway but does not calculate or track the unpaid remainder as a receivable.
+- If the supplier requests a partial upfront amount, B2B Street records the required and collected gateway amounts and may snapshot the exact arithmetic remainder for order context. It does not track that remainder as an accounts receivable, due date, or payment obligation.
 
 ## 5. Functional Requirements
 
@@ -74,11 +83,11 @@ Supplier can assign each customer in the supplier company scope to one payment p
 
 ### FR-003 — Checkout decision
 
-Checkout first checks gateway readiness. If the gateway is not ready, the payment flow is not applicable and cart checkout places the order directly without a gateway attempt, as it does today. If the gateway is ready, `PAY_LATER` also places the order directly; `REQUIRED_UPFRONT` requires the full or configured upfront amount before the order is fulfillable. Failed attempts follow the retry rules; expiry of a required unpaid attempt cancels the order and displays the reason to both parties. Customer-elected optional payment under pay-later terms is out of scope for Phase 1.
+Checkout first checks gateway readiness. If the gateway is not ready, the payment flow is not applicable and cart checkout places the order directly without a gateway attempt, as it does today. If the gateway is ready, `PAY_LATER` also places the order directly; `REQUIRED_UPFRONT` creates a `PAYMENT_PENDING` order and requires the full or configured upfront amount before transitioning it to fulfillable `PLACED`. Failed attempts leave the order pending while retries remain; each retry restarts the supplier-configured window, with three attempts total including the initial attempt. Supplier cancellation of an unpaid pending order records a reason and releases stock immediately; customer abandonment waits for active-window expiry or exhaustion of failed attempts. Customer-elected optional payment under pay-later terms is out of scope for Phase 1.
 
-### FR-004 — Partial payment accounting
+### FR-004 — Checkout payment record
 
-Persist order amount, required payment amount, amount received through the gateway, currency, and payment status as distinct values. Payment records must be immutable/auditable enough to explain provider callbacks and retries. Do not add receivable, credit-term, due-date, or offline-payment tracking in phase one.
+Persist the original checkout total, required upfront amount, confirmed gateway amount received, currency, and payment status as distinct values. Capture and provider event records must be immutable/auditable enough to explain callbacks and retries. Phase 1 has no refund/top-up/payment-adjustment records, no final-settlement calculation, and no credit-term, due-date, offline-payment, or supplier/customer credit tracking.
 
 ### FR-005 — Gateway configuration
 
@@ -94,11 +103,17 @@ When the supplier gateway is ready, supplier can select supplier-paid or custome
 
 ### FR-008 — Idempotency and concurrency
 
-Duplicate checkout requests, provider callbacks, webhooks, and retries must not create duplicate orders or apply a payment more than once. Concurrent attempts for one order must be controlled.
+Duplicate checkout and amendment requests, provider callbacks, and webhooks must not create duplicate orders/revisions or apply an event more than once. Concurrent payment attempts, amendments, and dispatch submissions for one order must be controlled. No payment adjustment operation is provided in Phase 1.
 
 ### FR-009 — Expiry and reconciliation
 
-Expire attempts after the snapshotted duration. Expiry of a required unpaid upfront attempt automatically cancels the order with a persistent reason visible to customer and supplier. Reconcile asynchronous provider events and late success/failure against local state. Expiry and callback processing must be idempotent.
+Snapshot the supplier-specific payment-window duration when the order enters `PAYMENT_PENDING`. The initial attempt sets the order-level payment deadline; each permitted retry sets a fresh order-level deadline using the same duration. Store that deadline and any shorter provider deadline on the attempt. Allow at most three total attempts including the initial attempt. If the current order deadline expires, or the third attempt ends failed/cancelled, automatically cancel the still-unpaid order with a persistent reason visible to customer and supplier and release inventory through the existing order cancellation path. The third active attempt may still succeed before its deadline. Reconcile asynchronous provider events and late success/failure against local state. Expiry and callback processing must be idempotent.
+
+If the provider reports a successful capture after the order is already expired or cancelled, retain the order as `CANCELLED`, leave inventory released, and record the late success for platform-admin reconciliation. Do not reopen the order automatically or start a refund workflow; refunds and other payment adjustments remain outside Phase 1.
+
+### FR-011 — Order amendments and fulfillment quantities
+
+Supplier may directly apply a pre-invoice order change against the current cart-order revision, including a reason and line/charge changes; customer approval in B2B Street is not required. Apply the change atomically through existing OM pricing/tax logic and record immutable before/after values, revision, supplier actor, reason, and timestamp for customer and supplier order views. Do not silently rewrite ordered quantity from dispatch quantity. Record actual dispatched quantities per delivery and preserve short remainder until supplier explicitly closes fulfillment. Keep the original checkout payment snapshot and confirmed gateway amount received unchanged; do not create payment adjustments or represent the difference as a tracked balance/refund. Supplier handles resulting collection/refund/accounting in its accounting software. After invoice issuance, block commercial amendments in B2B Street; actual dispatch quantity can still be recorded separately, while statutory document corrections remain supplier-managed outside this flow. Post-delivery return/quality-claim workflows and offline credit tracking are out of scope.
 
 ### FR-010 — Authorization and tenant isolation
 
@@ -113,12 +128,17 @@ Only authorized supplier users can manage policies for their supplier company. S
 - Given the supplier gateway is ready and the supplier explicitly selects broad default terms, when checkout resolves terms for a customer with no direct policy assignment, then those supplier-selected terms apply.
 - Given the supplier gateway is ready and a customer is directly assigned to a `PAY_LATER` policy while the broad supplier default is required 100% upfront, then the customer policy takes precedence.
 - Given the supplier gateway is ready and a customer is assigned to a 25% upfront policy, when checkout begins, then the system creates one order snapshot and one payment attempt for the correct rounded 25% amount; the order is not fulfillable until payment is verified. B2B Street does not track the unpaid 75% as a balance due.
+- Given a provider reports success after an unpaid order has expired or been cancelled, the order remains cancelled with stock released and the payment is recorded for platform-admin reconciliation; it is not automatically reopened.
 - Given a verified payment success, when the provider event is delivered more than once, then the payment is applied exactly once and the order is confirmed exactly once.
+- Given a required-payment attempt fails, when the customer starts another attempt before the current order deadline and fewer than three total attempts exist, then the retry resets the order deadline using the snapshotted supplier duration. A provider-specific attempt deadline may be shorter. After three total attempts, no fourth attempt is allowed; the active third attempt can finish until its deadline.
 - Given a required upfront attempt expires unpaid, then the order is automatically cancelled, the reason is visible to customer and supplier, and the expired attempt cannot be reused.
 - Given a delayed success arrives after local expiry, when reconciliation runs, then the event is recorded and handled without duplicate order/payment application or silent loss.
 - Given supplier A tries to view or change supplier B's policies/configuration, then the operation is denied even when IDs are known.
 - Given a customer-paid gateway fee is unsupported for an account or selected method, then checkout does not add an estimated or fabricated fee.
 - Given the customer completes checkout in provider UI but the browser never returns, then a valid webhook/provider verification can still settle the local attempt.
+- Given a supplier applies an in-scope pre-invoice order change, then the change is immediately current, its before/after values, actor, reason, and time are visible to both parties, and the original checkout amount received remains unchanged and visible as an advance.
+- Given a paid order is partially dispatched, then actual quantities per dispatch remain distinct from accepted order quantities and the payment summary does not claim that the final supply has been paid in full.
+- Given an invoice already exists for an order, then a supplier cannot make a commercial amendment to that order in Phase 1; actual dispatch quantities remain recordable and B2B Street does not mutate the issued invoice or create a credit/debit note.
 
 ## 7. Initial Epic and Story Map
 
@@ -153,6 +173,13 @@ Only authorized supplier users can manage policies for their supplier company. S
 - ST-PAY-15: As a supplier owner, I can choose who bears gateway charges, with unsupported customer fee pass-through rejected safely.
 - ST-PAY-16: As a customer, I can see the payable amount and any supported fee before confirming payment.
 - ST-PAY-17: As a developer, I can integrate the selected provider behind provider-neutral payment contracts and add another provider without changing order policy logic.
+
+### EP-PAY-06 — Order revisions and fulfillment facts
+
+- ST-PAY-18: As a supplier owner, I can apply a versioned pre-invoice change to a cart order with a reason and line/charge changes, and both parties can see the audit history without requiring an in-app customer approval.
+- ST-PAY-19: As a supplier, I can record actual quantities in one or more dispatches without overwriting the accepted order revision or previously recorded dispatches.
+- ST-PAY-20: As a customer or supplier, I can distinguish the original checkout total, current supplier-applied order revision, actual dispatch quantities, and immutable gateway amount received as an advance.
+- ST-PAY-21: As the system, I block commercial amendments after invoice issuance and leave statutory invoice/accounting adjustments to the supplier's accounting software.
 
 ## 8. Atomic Task Candidates
 
@@ -199,7 +226,7 @@ Tasks below are intentionally small, independently reviewable units. Their exact
 ### ST-PAY-07/ST-PAY-09 tasks
 
 - TASK-PAY-024: Preserve a no-payment checkout path for pay-later policy without creating credit, receivable, or due-date records.
-- TASK-PAY-025: Implement safe retry semantics for failed/cancelled attempts against the same order obligation.
+- TASK-PAY-025: Implement safe retry semantics against the same order obligation: each retry before the current deadline starts a fresh window using the snapshotted supplier duration, with three attempts total including the initial attempt.
 - TASK-PAY-026: Update cart checkout UI states for payment required, pay later, success, failure, and retry.
 - TASK-PAY-027: Add focused tests for no-payment checkout and retry not creating duplicate orders.
 
@@ -218,8 +245,8 @@ Tasks below are intentionally small, independently reviewable units. Their exact
 
 ### ST-PAY-12/ST-PAY-13 tasks
 
-- TASK-PAY-035: Implement scheduled expiry for unpaid attempts based on the snapshotted policy duration.
-- TASK-PAY-036: Define and implement late-success handling after local expiry, including manual review state if required.
+- TASK-PAY-035: Implement scheduled expiry for unpaid orders using each attempt's deadline derived from the supplier-specific duration snapshotted on `PAYMENT_PENDING`; retries restart the window and no more than three attempts total are allowed.
+- TASK-PAY-036: Keep an order cancelled after a provider success reported after local expiry/cancellation; retain released stock and record the late capture for platform-admin reconciliation without automatic reopening or refund handling.
 - TASK-PAY-037: Add an admin/operator read-only payment reconciliation view or report with provider reference and event history.
 - TASK-PAY-038: Add tests for expiry races, late success, and repeated expiry execution.
 
@@ -236,6 +263,24 @@ Tasks below are intentionally small, independently reviewable units. Their exact
 - TASK-PAY-044: Define extraction-ready payment module packages and provider-neutral ports without introducing network/service infrastructure.
 - TASK-PAY-045: Add architecture decision record for module boundary, credential storage, and direct-to-supplier fund flow.
 - TASK-PAY-046: Add provider contract tests that exercise the selected adapter through the provider-neutral port.
+
+### ST-PAY-18/ST-PAY-20 tasks
+
+- TASK-PAY-047: Define immutable order revision/audit records, including source revision, supplier reason, actor, timestamps, before/after line and charge snapshots, and idempotency/concurrency rules.
+- TASK-PAY-048: Add company-scoped supplier order-change APIs and customer/supplier order-history reads using explicit Java record DTOs and mappers; no customer approval endpoint is required.
+- TASK-PAY-049: Apply supplier changes to pre-invoice revisions using existing OM pricing/tax calculations while preserving the original checkout total and gateway capture as immutable payment evidence; do not add top-up/refund or offline settlement tracking.
+- TASK-PAY-050: Show original checkout total, current supplier-applied revision, gateway amount received as advance, actor/reason/time, and before/after history without labelling the advance as final settlement or displaying an invented balance/refund.
+
+### ST-PAY-19 tasks
+
+- TASK-PAY-051: Replace or extend the one-to-one shipment representation with per-dispatch records and dispatch-line quantities that can represent partial/multiple deliveries.
+- TASK-PAY-052: Add idempotent, authorized supplier dispatch submission and customer/supplier views that distinguish ordered/revised, dispatched, and (if confirmed) delivered quantities.
+- TASK-PAY-053: Preserve dispatch facts and expose quantity variance when actual supply differs; do not silently overwrite order-line quantities or create payment adjustments.
+
+### ST-PAY-21 tasks
+
+- TASK-PAY-054: Prevent commercial amendment after invoice issuance while allowing factual dispatch quantity recording; keep existing invoice content immutable.
+- TASK-PAY-055: Add focused checks for concurrent/replayed amendment and dispatch submissions, authorization scope, invoice guard, revision snapshots, and unchanged payment capture history.
 
 ## 9. Security and Operational Requirements
 
@@ -258,10 +303,8 @@ Tasks below are intentionally small, independently reviewable units. Their exact
 
 ## 11. Open Questions for the Next Refinement Pass
 
-1. What exactly counts toward the booking amount, and what currency rounding rule applies?
-2. What expiry duration and late-success recovery behavior should apply?
-3. What order/payment states and customer/supplier views are needed while required payment is pending?
-4. Which supplier-wide fee-bearer choices are supported for the supplier Easebuzz account and each enabled payment method?
+1. What default/range and grace-period behavior should apply to the supplier-specific expiry duration configured by platform administrators?
+2. Which supplier-wide fee-bearer choices are supported for the supplier Easebuzz account and each enabled payment method?
 
 ## 12. Provider Research Notes
 
