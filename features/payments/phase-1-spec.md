@@ -2,7 +2,7 @@
 
 ## Status
 
-Product and architecture decisions recorded so far are summarized below. Slice 1 policy management has been implemented and merged. The UI OpenAPI snapshot has been refreshed from the local OM service, and the browser pass verified the gateway-not-configured flow. Ready-gateway policy editing remains unverified because the local capability adapter reports `NOT_CONFIGURED`. Slices 2–5 remain planned. The [integrated slices](phase-1-slices/README.md) are the delivery plan. This specification is canonical when a slice is unclear; update both together when a refinement changes an accepted decision.
+Product and architecture decisions recorded so far are summarized below. Slices 1 and 2 are implemented and merged. Slice 3 implementation is in the worktree and its UI OpenAPI snapshot has been refreshed from local OM; sandbox verification and manual EC2 profile association remain pending. Slices 4 and 5 remain planned. The [integrated slices](phase-1-slices/README.md) are the delivery plan. This specification is canonical when a slice is unclear; update both together when a refinement changes an accepted decision.
 
 ## 1. Product Goal
 
@@ -13,14 +13,14 @@ Let a customer pay for a supplier's cart order through a payment provider when t
 ### In scope
 
 - Customer cart checkout only.
-- Easebuzz is the phase-one payment provider. The provider adapter boundary remains open for additional providers in later phases.
+- Easebuzz is the only provider integrated in Phase 1. Each supplier may have multiple configured payment connections, but at most one is active per supplier/runtime environment; platform administration selects it and checkout uses it automatically. Keep provider adapters open for additional gateways and distinct bank-direct APIs in later phases; no generic shared bank protocol is assumed.
 - Named payment policies define reusable terms and are assigned directly to customers; each customer has at most one assigned policy. Other customers use the supplier-wide default policy. Phase 1 terms are pay later or required upfront payment (full amount or a configured minimum percentage); optional online payment is deferred to a future phase.
 - For pay-later terms, B2B Street places the order through the existing direct checkout path without collecting or tracking subsequent payment.
 - Required-upfront cart checkout creates an order in `PAYMENT_PENDING`. Verified required payment moves it to `PLACED`; supplier fulfillment is blocked until that transition. A supplier may cancel an unpaid pending order when it cannot fulfill it, with a reason and immediate inventory release. Customer abandonment waits for the order-level expiry.
-- Required-payment window duration configured per supplier gateway by B2B Street platform administrators. Starting each permitted retry resets the current order-level deadline using the snapshotted duration; the provider attempt may expire sooner. Allow at most three provider attempts per order, including the initial attempt. Expiry of the current order window or failure/cancellation of the third attempt cancels the unpaid order, releases reserved inventory, and shows the reason to customer and supplier.
+- Required-payment window defaults to 30 minutes and is configurable by B2B Street platform administrators per supplier connection from 15 minutes through 24 hours. Starting each permitted retry resets the current order-level deadline using the snapshotted duration; the provider attempt may expire sooner. There is no additional grace period after the current deadline. Allow at most three provider attempts per order, including the initial attempt. Expiry of the current order window or failure/cancellation of the third attempt cancels the unpaid order, releases reserved inventory, and shows the reason to customer and supplier.
 - Versioned supplier-applied changes to cart-origin orders for pre-invoice shortages, substitutions, and agreed additions; durable before/after audit history visible to customer and supplier; and per-dispatch fulfillment quantities. Customer approval in B2B Street is not required. The gateway amount received at checkout remains an immutable advance record; Phase 1 does not adjust it when final supply differs.
-- One supplier-wide payment gateway fee responsibility setting, subject to provider capability and applicable payment-method rules. It is not configured per customer or group.
-- B2B Street system-admin management of supplier gateway credentials. Initial credential provisioning may use controlled database operations; no public credential-management API is required for the first rollout.
+- Payment gateway fee allocation is controlled by the provider account configuration. B2B Street does not provide supplier/customer fee-bearer settings, calculate gateway fees, or alter the order amount for them. A provider-specific input is considered only if the selected provider explicitly requires it; Easebuzz Phase 1 calls do not send one.
+- B2B Street system-admin management of multiple supplier-scoped provider connections and credentials. Initial credential provisioning may use controlled database operations; no public credential-management API is required for the first rollout.
 - Durable payment and order records, webhook processing, signature verification, retries, and operational reconciliation.
 - Payment module boundaries that support additional providers and later extraction from the OM module monolith.
 
@@ -31,12 +31,12 @@ Let a customer pay for a supplier's cart order through a payment provider when t
 - Credit limits, credit periods, due-date calculation, accounts receivable, and automated or manual tracking of any amount paid outside B2B Street.
 - Immediate customer cancellation of a `PAYMENT_PENDING` order (customer abandonment waits for expiry), chargebacks, post-delivery return/quality-claim workflows, supplier settlement payouts, and tracking supplier/customer credits or offline payments. All refund, top-up, and other gateway payment-adjustment flows are out of scope. Supplier cancellation of an unpaid pending order is in scope.
 - Commercial amendments after an invoice has been issued and statutory invoice/credit-note adjustment workflows are out of scope. The supplier remains responsible for any required accounting action in its accounting software.
-- Multiple provider selection or automatic fallback in checkout. The model should allow more providers later; phase one integrates one provider only.
+- Implementing a second provider adapter or bank API in Phase 1. Multiple supplier-scoped connections can be configured, but only one is active at a time per supplier/runtime environment. Automatic fallback after an attempt starts is out of scope because the first provider may still capture funds.
 
 ## 3. Actors
 
 - Customer user: submits a cart order and pays the required upfront amount when policy requires it.
-- Supplier owner: initially manages payment policy and fee responsibility, proposes order amendments, records dispatch quantities, and may cancel an unpaid payment-pending order if unable to fulfill; permission checks should allow later decomposition into supplier roles.
+- Supplier owner: initially manages payment policy, proposes order amendments, records dispatch quantities, and may cancel an unpaid payment-pending order if unable to fulfill; permission checks should allow later decomposition into supplier roles.
 - Customer user: sees the current order revision, supplier-applied changes with before/after values, actor, reason, and time, actual dispatch quantities, and the original gateway amount received as an advance.
 - B2B Street system administrator: provisions and manages supplier gateway configuration.
 - Payment provider: creates payment orders, presents enabled payment methods, and reports results via signed callback/webhook.
@@ -49,18 +49,20 @@ Each supplier can configure one broad default payment policy for every customer 
 
 Phase 1 policy terms are `PAY_LATER` and `REQUIRED_UPFRONT`. Required upfront payment uses a whole-number percentage from 1 through 100; its default is 100, meaning full order value, while a lower percentage means the minimum amount due at checkout. Phase 1 does not let a customer elect to pay online under `PAY_LATER`; checkout places that order directly using today's pay-later behavior. A later phase may add a separate optional-full-payment term without changing the meaning of either Phase 1 term.
 
-Before supplier payment settings or checkout terms apply, check safe gateway readiness. Ready means B2B Street's system administrator configured and enabled a usable gateway for that supplier. When it is not ready, payment-related supplier configuration is unavailable and checkout uses `PAY_LATER` with today's direct order placement, regardless of saved policies or supplier defaults. Keep saved values dormant so they can apply again if gateway readiness returns.
+Before supplier payment settings or checkout terms apply, check safe gateway readiness. Ready means B2B Street's system administrator configured and activated one usable supplier-scoped payment connection. When none is ready, payment-related supplier configuration is unavailable and checkout uses `PAY_LATER` with today's direct order placement, regardless of saved policies or supplier defaults. Keep saved values dormant so they can apply again if gateway readiness returns. Phase 1 does not offer customer provider selection.
 
 When the gateway is ready, resolve terms by direct customer policy, then explicit supplier-wide default, then the implicit system default of `REQUIRED_UPFRONT` at 100%. The supplier can explicitly choose `PAY_LATER` or `REQUIRED_UPFRONT` with a 1–100% amount as its broad default. A customer has one direct policy assignment and there is no priority-based resolution.
 
-Easebuzz readiness is derived from B2B Street system-admin-managed gateway configuration and safe provider metadata; do not add a second supplier-editable gateway-enabled flag to `CompanySettings`.
+Payment readiness is derived from B2B Street system-admin-managed supplier connection configuration and safe provider metadata; do not add a second supplier-editable gateway-enabled flag to `CompanySettings`. Phase 1 integrates Easebuzz only, while the provider boundary remains open to additional gateways and bank-direct provider adapters in later phases.
 
 ### 4.2 Amount and lifecycle semantics
 
 - Order value is calculated by existing OM pricing logic and is not changed by payment processing. The payment calculation basis is the persisted `Orders.totalOrderValue` at checkout, including every component the existing calculation puts in that grand total (line pricing/discounts, GST treatment, and applicable freight/labour charges and taxes). Do not add a separate component outside the existing grand total; current `OrderCalculationService` sets `roundOffAmount` to zero.
 - Phase 1 order and gateway currency is INR only; currency conversion is out of scope.
 - For a 100% upfront policy, require the exact persisted grand total to paise. For a 1–99% upfront policy, calculate the configured percentage and round the amount due to the nearest whole rupee using `HALF_UP` for positive values. Snapshot `remainingAtCheckout` as the exact order total minus the amount due. This remainder is a checkout calculation only, not an accounts-receivable, due-date, or subsequent payment record.
-- Gateway fee, if any, is a separately itemized payment amount and does not alter product, tax, freight, or order value fields.
+- A required-upfront amount is always at least ₹1.00, as confirmed by the product owner. The provider adapter sends that amount as a fixed two-decimal INR string without rounding it again or adding a gateway fee.
+- Payment window configuration defaults to 30 minutes, allows platform-admin values from 15 minutes to 24 hours, and has no additional grace period. The selected duration is snapshotted at checkout; a permitted retry resets the deadline from the same snapshot.
+- Provider-side gateway charges do not alter product, tax, freight, or order value fields. B2B Street does not calculate or decide who bears them. If a provider explicitly requires a fee-related request input or returns a fee amount required for reconciliation, handle only that provider-specific field in the adapter and keep it separate from the order payment obligation.
 - A payment-required checkout creates a durable order/payment obligation before redirecting to provider checkout. It must not be treated as supplier-fulfillable until the required upfront amount is confirmed.
 - A required-upfront cart order is `PAYMENT_PENDING` until server-verified payment meets the snapshotted requirement, then becomes `PLACED`. Failed attempts do not reset the order to pay later. Each permitted retry creates a new attempt window using the snapshotted supplier duration; at most three attempts total are allowed per order.
 - Supplier-applied pre-invoice order changes are versioned and audited atomically, with no customer approval step. Preserve before/after order values, line/charge changes, supplier actor, reason, and timestamp; show the history in customer and supplier order views. Keep the original checkout total and gateway amount received immutable, and keep each commercial revision and actual dispatched quantities separately traceable.
@@ -91,15 +93,15 @@ Persist the original checkout total, required upfront amount, confirmed gateway 
 
 ### FR-005 — Gateway configuration
 
-System admin can provision a supplier's selected provider's test or live configuration through a controlled operational process. Store secrets encrypted at rest using the deployment's approved secret protection. Never expose secret material through APIs, logs, UI, or exception messages. Keep environment/mode explicit to prevent test/live key mixing.
+System admin can provision multiple supplier-scoped provider connections, each with an explicit provider and test/live mode, and activate one connection per supplier/runtime environment through a controlled operational process. Store provider credentials in AWS Secrets Manager; OM stores only the secret ARN/version reference and reads the exact needed version through least-privilege server IAM. Never expose secret material through APIs, logs, UI, or exception messages. Keep environment/mode explicit to prevent test/live key mixing. Switching the active connection affects future attempts only; existing attempts retain their provider connection and secret-version snapshot for reconciliation.
 
 ### FR-006 — Provider boundary
 
 Provider-neutral application services own payment intent lifecycle and internal statuses. Provider-specific request/response mapping, signature verification, and webhook parsing stay behind a provider adapter. Provider IDs and raw webhook evidence are retained safely for support and reconciliation.
 
-### FR-007 — Fee responsibility
+### FR-007 — Provider-managed gateway charges
 
-When the supplier gateway is ready, supplier can select supplier-paid or customer-paid gateway charges through one supplier-wide setting. While the gateway is not ready, fee responsibility is not applicable. Customer-paid mode must use a provider-supported fee-bearer capability and only applicable enabled payment methods. If unavailable for a supplier account or method, checkout must not invent a fee or silently add one; it falls back to supplier-paid or blocks that configuration with a clear reason.
+Gateway configuration determines who bears gateway charges. B2B Street does not expose supplier/customer fee-bearer settings, calculate or add gateway fees, or include them in the order amount. Easebuzz is configured account-side and its Phase 1 calls send no fee-bearer input. For a future provider, introduce a provider-specific input only if its API explicitly requires one; keep it inside that adapter and do not add a supplier policy choice.
 
 ### FR-008 — Idempotency and concurrency
 
@@ -107,7 +109,7 @@ Duplicate checkout and amendment requests, provider callbacks, and webhooks must
 
 ### FR-009 — Expiry and reconciliation
 
-Snapshot the supplier-specific payment-window duration when the order enters `PAYMENT_PENDING`. The initial attempt sets the order-level payment deadline; each permitted retry sets a fresh order-level deadline using the same duration. Store that deadline and any shorter provider deadline on the attempt. Allow at most three total attempts including the initial attempt. If the current order deadline expires, or the third attempt ends failed/cancelled, automatically cancel the still-unpaid order with a persistent reason visible to customer and supplier and release inventory through the existing order cancellation path. The third active attempt may still succeed before its deadline. Reconcile asynchronous provider events and late success/failure against local state. Expiry and callback processing must be idempotent.
+Snapshot the supplier-specific payment-window duration when the order enters `PAYMENT_PENDING`. Use a 30-minute default and permit platform-admin configuration from 15 minutes through 24 hours per supplier connection. There is no grace period after expiry. The initial attempt sets the order-level payment deadline; each permitted retry sets a fresh order-level deadline using the same duration. Store that deadline and any shorter provider deadline on the attempt. Allow at most three total attempts including the initial attempt. If the current order deadline expires, or the third attempt ends failed/cancelled, automatically cancel the still-unpaid order with a persistent reason visible to customer and supplier and release inventory through the existing order cancellation path. The third active attempt may still succeed before its deadline. Reconcile asynchronous provider events and late success/failure against local state. Expiry and callback processing must be idempotent.
 
 If the provider reports a successful capture after the order is already expired or cancelled, retain the order as `CANCELLED`, leave inventory released, and record the late success for platform-admin reconciliation. Do not reopen the order automatically or start a refund workflow; refunds and other payment adjustments remain outside Phase 1.
 
@@ -134,8 +136,11 @@ Only authorized supplier users can manage policies for their supplier company. S
 - Given a required upfront attempt expires unpaid, then the order is automatically cancelled, the reason is visible to customer and supplier, and the expired attempt cannot be reused.
 - Given a delayed success arrives after local expiry, when reconciliation runs, then the event is recorded and handled without duplicate order/payment application or silent loss.
 - Given supplier A tries to view or change supplier B's policies/configuration, then the operation is denied even when IDs are known.
-- Given a customer-paid gateway fee is unsupported for an account or selected method, then checkout does not add an estimated or fabricated fee.
+- Given Easebuzz account configuration controls gateway-charge allocation, then B2B Street sends no fee-bearer instruction and does not calculate or add a gateway fee to the order amount.
+- Given a future provider explicitly requires a fee-bearer request input, then a separately refined provider adapter may map provider-connection configuration into that input; supplier payment policies and order pricing remain unchanged.
 - Given the customer completes checkout in provider UI but the browser never returns, then a valid webhook/provider verification can still settle the local attempt.
+- Given a supplier has exactly one eligible payment connection for the obligation, when the customer starts payment, then that connection is selected automatically and snapshotted on the attempt.
+- Given a provider initialization or payment attempt has an ambiguous outcome, then the system does not silently start an attempt through a different connection; it reconciles the original attempt first.
 - Given a supplier applies an in-scope pre-invoice order change, then the change is immediately current, its before/after values, actor, reason, and time are visible to both parties, and the original checkout amount received remains unchanged and visible as an advance.
 - Given a paid order is partially dispatched, then actual quantities per dispatch remain distinct from accepted order quantities and the payment summary does not claim that the final supply has been paid in full.
 - Given an invoice already exists for an order, then a supplier cannot make a commercial amendment to that order in Phase 1; actual dispatch quantities remain recordable and B2B Street does not mutate the issued invoice or create a credit/debit note.
@@ -144,7 +149,7 @@ Only authorized supplier users can manage policies for their supplier company. S
 
 ### EP-PAY-01 — Supplier payment policies and customer assignment
 
-- ST-PAY-01: As a supplier owner, I can set broad supplier-wide default terms and create named reusable payment policies for customer-specific terms (pay later or required upfront with a 1–100% amount). The supplier-wide fee responsibility is configured separately.
+- ST-PAY-01: As a supplier owner, I can set broad supplier-wide default terms and create named reusable payment policies for customer-specific terms (pay later or required upfront with a 1–100% amount). Gateway-charge allocation is provider-managed.
 - ST-PAY-02: As a supplier owner, I can assign each customer directly to one payment policy; customers without an assignment inherit the supplier-wide default.
 - ST-PAY-03: As a customer checkout, the effective supplier-customer policy is resolved deterministically and snapshotted on the order.
 
@@ -168,10 +173,10 @@ Only authorized supplier users can manage policies for their supplier company. S
 - ST-PAY-13: As an operator, I can reconcile payment attempts with provider references and event history.
 - ST-PAY-14: As the system, I can process duplicate and out-of-order events idempotently.
 
-### EP-PAY-05 — Fee responsibility and provider-neutral module boundary
+### EP-PAY-05 — Provider-managed charges and provider-neutral module boundary
 
-- ST-PAY-15: As a supplier owner, I can choose who bears gateway charges, with unsupported customer fee pass-through rejected safely.
-- ST-PAY-16: As a customer, I can see the payable amount and any supported fee before confirming payment.
+- ST-PAY-15: As the system, I follow fee configuration at the payment-provider account. B2B Street does not model who bears gateway fees or calculate/add those fees to order amounts; only a provider API requirement may introduce a provider-specific server-side input.
+- ST-PAY-16: As a customer, I can see the provider's checkout amount and any provider-presented fee before confirming payment; B2B Street does not estimate or calculate it.
 - ST-PAY-17: As a developer, I can integrate the selected provider behind provider-neutral payment contracts and add another provider without changing order policy logic.
 
 ### EP-PAY-06 — Order revisions and fulfillment facts
@@ -252,11 +257,11 @@ Tasks below are intentionally small, independently reviewable units. Their exact
 
 ### ST-PAY-15/ST-PAY-16 tasks
 
-- TASK-PAY-039: Verify the selected provider's customer fee-bearer prerequisites and allowed payment-method behavior for direct merchant checkout.
-- TASK-PAY-040: Define fee capability response contract and safe behavior when customer fee bearing is unavailable.
-- TASK-PAY-041: Display only provider-confirmed/configured fee amounts before payment confirmation.
-- TASK-PAY-042: Record fee amount, tax component if supplied by provider, bearer, and provider reference separately from order value.
-- TASK-PAY-043: Add tests preventing unsupported fee addition and protecting order pricing fields.
+- TASK-PAY-039: Record the selected provider's documented charge behavior. Easebuzz charge allocation is account-side and its integrated API requests have no fee-bearer input.
+- TASK-PAY-040: Keep fee-responsibility absent from B2B Street policy and order contracts; add a provider-specific input only for a future API that explicitly requires one.
+- TASK-PAY-041: Keep provider-hosted checkout responsible for presenting provider-calculated customer charges; do not calculate or add gateway fees in B2B Street.
+- TASK-PAY-042: Retain provider-returned fee/bearer evidence separately only when needed for reconciliation, without changing order value or required payment amount.
+- TASK-PAY-043: Add tests proving provider-managed charges do not change the B2B Street order amount and that fee-bearer input is absent unless the adapter contract requires it.
 
 ### ST-PAY-17 tasks
 
@@ -295,20 +300,22 @@ Tasks below are intentionally small, independently reviewable units. Their exact
 ## 10. Dependencies and Risks
 
 - Supplier provider account and applicable test/live configuration are external prerequisites. Easebuzz materials describe sandbox credentials provisioned through a merchant dashboard; a no-account universal test-key path has not been confirmed. [Easebuzz integration guidance](https://easebuzz.in/explainers/payments/payment-gateway-integration/)
-- Customer fee bearing must be verified with Easebuzz for each account and enabled payment method before the customer-paid option is enabled.
-- RBI's debit-card MDR direction advises that merchants not pass debit-card MDR to customers. Customer-paid fee support must be restricted and reviewed by payment method and current applicable rules before activation. [RBI debit-card MDR direction](https://www.rbi.org.in/commonman/Upload/English/Notification/PDFs/NT105ML061217.PDF)
+- The supplier's provider-account fee configuration and applicable payment-method/legal requirements remain operational onboarding concerns. B2B Street does not calculate, configure, or pass through gateway charges as order pricing.
 - A gateway success and supplier bank settlement are separate events; B2B Street must not label a payment as settled to bank solely because the customer payment succeeded.
 - Existing OM checkout creates a placed order synchronously. Introducing payment-pending state and preserving retry/expiry semantics requires a deliberate order lifecycle/API/UI contract update.
 - Platform admin direct SQL provisioning reduces first-release API work but creates operational risks around encryption, audit, environment separation, and rotation. Define the runbook and database access safeguards before enabling live credentials.
+- New payment AWS resources are managed exclusively with OpenTofu. Existing EC2 and legacy resources remain CloudFormation-managed while the planned full migration proceeds; changes to those existing resources are made manually in the AWS Console. The payment IAM role/profile is drafted in Tofu and is not attached to the existing EC2 instance. The last read-only `DescribeInstances` check found no profile attached. Associate the new profile manually in the console; do not add the association to either IaC stack until EC2 moves to Tofu.
 
 ## 11. Open Questions for the Next Refinement Pass
 
-1. What default/range and grace-period behavior should apply to the supplier-specific expiry duration configured by platform administrators?
-2. Which supplier-wide fee-bearer choices are supported for the supplier Easebuzz account and each enabled payment method?
+No blocking product or architecture decisions remain for Slice 3. Before sandbox/live verification, confirm the actual merchant account's webhook payload framing and acknowledgement behavior.
 
 ## 12. Provider Research Notes
 
 - Easebuzz is selected for phase one. It documents hosted checkout/redirect integration, backend transaction verification, webhooks, and sandbox testing. Its public guidance says merchant credentials are generated/provisioned through the merchant dashboard, so access to Kharawala's existing test credentials may determine how quickly development can begin. [Easebuzz integration guide](https://easebuzz.in/explainers/payments/payment-gateway-integration/)
+- Slice 3's current Easebuzz API plan is hosted Initiate Payment (`POST {payBase}/payment/initiateLink`), merchant return callbacks (`surl`/`furl`) with reverse-hash verification, and Transaction V2 lookup (`POST {dashboardBase}/transaction/v2/retrieve`) as the server-side confirmation/reconciliation API. Test hosts are `testpay.easebuzz.in` and `testdashboard.easebuzz.in`; live hosts are `pay.easebuzz.in` and `dashboard.easebuzz.in`. The provider adapter converts internal paise to the provider's decimal INR request string and verifies the result against the immutable attempt. These paths and hash sequences are reflected in current Easebuzz-maintained integration examples: [hosted initiation](https://github.com/easebuzz/paywitheasebuzz-php-lib/blob/master/easebuzz-lib/initiate_payment.php), [transaction V2](https://github.com/easebuzz/paywitheasebuzz-php-lib/blob/master/easebuzz-lib/transaction.php), [hash and environment helpers](https://github.com/easebuzz/paywitheasebuzz-php-lib/blob/master/easebuzz-lib/utils.php), [callback verification](https://github.com/easebuzz/paywitheasebuzz-php-lib/blob/master/response.php).
+- Use OM's Spring `RestClient` for the synchronous form-encoded provider calls. The service already has Spring Boot's pooled `RestClientCustomizer` backed by Apache HttpClient 5; selecting the provider's test/live host from trusted mode configuration and managing Easebuzz's request signing is simpler with `RestClient` than adding a dynamic-target Feign client. OpenFeign remains available for other integrations. No new HTTP dependency is planned.
+- The public Easebuzz developer portal is JavaScript-rendered, so its endpoint detail pages were not text-readable during this refinement. Easebuzz-owned integration examples corroborate the selected API surface. Before live enablement, compare the current merchant-account docs and webhook payload/acknowledgement rules with a sandbox transaction; record any account-specific differences in Slice 3 before implementing its contract tests.
 - Initial development can proceed without merchant credentials for the provider-neutral payment model, Easebuzz request/response mapping, signature/hash code, and automated tests using a local fake provider. Public Easebuzz kits expose the expected Key/Salt configuration and test environment, but no official universal shared sandbox credentials were found. A real hosted checkout, provider callback, and end-to-end sandbox test require valid test Key and Salt from an Easebuzz merchant account. [Easebuzz Java kit and environment notes](https://github.com/easebuzz/paywitheasebuzz-java-lib), [Easebuzz official integration guidance](https://easebuzz.in/explainers/payments/payment-gateway-integration/)
 - Easebuzz public guidance describes card, UPI, net banking, wallet, and EMI payment methods, subject to business/account approval. Actual methods and fees must be confirmed for Kharawala's account. [Easebuzz UPI and payment gateway overview](https://easebuzz.in/upi-payment-gateway/)
 - Kharawala's live D2C site opens a GoKwik checkout. That identifies the checkout technology but not the underlying payment aggregator. GoKwik states it operates as a technology/software provider and that payment processing and settlement are performed by RBI-licensed payment aggregators/acquiring banks contracted with the merchant. [GoKwik grievance policy](https://www.gokwik.co/grievance-policy)

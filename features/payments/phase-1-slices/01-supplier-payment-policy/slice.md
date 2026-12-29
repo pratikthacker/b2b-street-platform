@@ -2,6 +2,8 @@
 
 **Source:** [Phase 1 specification](../../phase-1-spec.md), especially Sections 2, 4.1, 5 (FR-001, FR-002, FR-005, FR-007, FR-010), and 7–8 (ST-PAY-01, ST-PAY-02, ST-PAY-15).
 
+**Superseding decision:** The previously implemented supplier-wide gateway fee responsibility setting is no longer part of the target product behavior. Gateway-charge allocation is controlled by provider account configuration. B2B Street must not expose a fee-bearer setting or calculate gateway fees. Slice 3 must remove/deprecate the merged supplier-facing setting and its checkout contract references; only add an adapter-level input if the provider API explicitly requires it.
+
 ## Status
 
 Product behavior, coding design, and source implementation are complete. The local OM OpenAPI snapshot is refreshed. The browser pass verified the gateway-not-configured state, customer filter, customer policy tab, and mobile layout; the ready-gateway editing path remains unavailable until an admin-managed gateway capability is configured. No backend Gradle build was run, per the user's instruction to skip it.
@@ -22,7 +24,7 @@ When the supplier's B2B Street admin-configured gateway is ready, supplier owner
 - The supplier UI has one Payment Policies configuration screen, not a separate group-management tab. Customer assignment happens in the existing customer menu/detail. Policy counts link to a filtered customer list; the customer list also has a policy filter.
 - Supplier-facing policy APIs may return configuration, assignment source, readiness, and counts. Customer-facing checkout APIs return only the action and amount needed to complete checkout; they do not reveal gateway readiness, policy identifiers/names, whether terms are default or directly assigned, or other supplier settings.
 - Gateway readiness comes from B2B Street system-admin-managed gateway configuration. Do not add a supplier-editable gateway-enabled flag to `CompanySettings`.
-- Supplier-wide fee responsibility defaults to supplier-paid. Customer-paid is available only when verified safe provider/account capability supports it, and only while the gateway is ready.
+- Gateway-charge allocation is provider-account-managed. No supplier policy setting or B2B Street fee calculation is part of the target behavior.
 - Optional customer-elected online payment is deferred to a future phase and must be a distinct policy term.
 
 ## Acceptance criteria
@@ -38,9 +40,9 @@ When the supplier's B2B Street admin-configured gateway is ready, supplier owner
 - Supplier A cannot read or modify Supplier B's policies, settings, or customers, even when IDs are known.
 - Customer checkout responses expose only checkout action/amount, not supplier gateway status or policy source/details.
 - New supplier-facing API DTOs use Java records and explicit mappers; no new `@JsonView` is introduced.
-- Fee responsibility is one supplier-wide setting. Customer-paid selection is rejected with a safe reason when capability is unsupported or unknown.
+- Gateway charge allocation is not selected by supplier policy. Provider-hosted checkout/account configuration determines it; a required fee-bearer API field is adapter-only.
 - Policy edits affect future checkout resolution only. Slice 2 owns immutable order snapshots.
-- Focused implementation tests cover readiness-first resolution, direct assignment replacement, supplier-default precedence, policy counts/filtering, deactivation safety, fee capability gating, and company-scope authorization.
+- Focused implementation tests cover readiness-first resolution, direct assignment replacement, supplier-default precedence, policy counts/filtering, deactivation safety, and company-scope authorization.
 
 ## Boundaries and dependencies
 
