@@ -2,6 +2,10 @@
 
 This document records the coding plan and delivered implementation for [Slice 1](slice.md). Names below describe the implemented contracts; small naming changes may follow OM conventions without changing the behavior.
 
+## Product decision superseding the delivered fee setting
+
+The supplier-wide fee-responsibility field and UI described below were implemented and merged under an earlier decision. The current product decision supersedes that part: gateway-charge allocation is provider-account-managed, and B2B Street does not expose fee-bearer policy or calculate gateway fees. Slice 3 implementation planning must remove/deprecate the supplier-facing setting and its API/snapshot/capability references. Preserve the payment-policy terms and readiness behavior. If the provider API explicitly requires a fee-bearer input, keep the mapping inside that provider adapter and source it from server-only provider-connection configuration.
+
 ## 1. Scope and implementation gate
 
 This slice implements supplier policy configuration, direct customer assignment, supplier-side policy discovery, and a provider-neutral gateway-readiness query. It does not change cart checkout or order lifecycle. Source implementation is complete; the local OpenAPI snapshot is refreshed and browser verification remains pending.
@@ -17,7 +21,6 @@ Implement in `easylyf-om`, add the supplier-role coarse gateway route, and add s
 | Direct policy assignment | The one policy selected on a supplier-customer relationship. Selecting another policy replaces the current assignment. |
 | Supplier default | Broad terms that apply to customers with no direct policy assignment. This is stored separately from named policies. |
 | System default | With a ready gateway and no explicit supplier default, `REQUIRED_UPFRONT` at 100%. With a non-ready gateway, `PAY_LATER` applies before saved policy settings are read. |
-| Fee responsibility | One supplier-level preference for supplier-paid or customer-paid gateway charges. It applies only when the gateway is ready and provider/account capability supports the selection. |
 
 Phase 1 policy values:
 
@@ -30,7 +33,7 @@ Do not represent optional payment as `PAY_LATER` with a boolean or null conventi
 
 The resolver checks gateway readiness before supplier settings, customer assignments, or payment terms:
 
-1. If the supplier gateway is not ready, return effective `PAY_LATER` with source `GATEWAY_NOT_READY`. Do not apply a saved customer policy, broad supplier default, or fee responsibility. Checkout follows the existing direct order-placement path. Supplier payment-setting write actions are unavailable.
+1. If the supplier gateway is not ready, return effective `PAY_LATER` with source `GATEWAY_NOT_READY`. Do not apply a saved customer policy or broad supplier default. Checkout follows the existing direct order-placement path. Supplier payment-setting write actions are unavailable.
 2. If the gateway is ready and the customer has a direct active policy, use that policy's terms.
 3. Otherwise, if the supplier has explicitly configured broad default terms, use them.
 4. Otherwise, use `REQUIRED_UPFRONT` at 100%, with source `READY_GATEWAY_SYSTEM_DEFAULT`.
@@ -76,7 +79,7 @@ Always resolve the relationship by authenticated supplier ID and requested custo
 
 ### `supplier_payment_settings`
 
-One row per supplier, created lazily when an explicit supplier default or fee responsibility is saved:
+One row per supplier, created lazily when an explicit supplier default is saved:
 
 | Field | Rule |
 | --- | --- |
@@ -84,7 +87,6 @@ One row per supplier, created lazily when an explicit supplier default or fee re
 | `supplier_id` | Primary key/one-to-one company foreign key. |
 | `default_policy_type` | Nullable. Null means the ready-gateway system default applies. Explicit values are `PAY_LATER` or `REQUIRED_UPFRONT`. |
 | `default_required_upfront_percentage` | Null for no explicit default and `PAY_LATER`. For explicit `REQUIRED_UPFRONT`, normalize omitted value to 100 and persist 1–100. |
-| `gateway_fee_responsibility` | `SUPPLIER` or `CUSTOMER`; absent row resolves to `SUPPLIER`. |
 | `version` | Optimistic-lock version for concurrent settings updates. |
 
 If no row exists, GET settings returns effective defaults without inserting a row. Do not store the implicit `REQUIRED_UPFRONT 100%` system default as an explicit supplier choice; that preserves its source and lets the supplier choose an override later.
@@ -112,7 +114,7 @@ If no row exists, GET settings returns effective defaults without inserting a ro
 - Reject unknown policy enum values.
 - `PAY_LATER` requires a null percentage. For `REQUIRED_UPFRONT`, normalize an omitted percentage to 100; reject any provided value outside the integer range 1 through 100.
 - Explicit supplier default follows the same paired validation and normalization. Persist a concrete 100 so policy and settings responses are unambiguous.
-- Policy create/edit/deactivate, supplier-default changes, fee setting changes, and direct assignment writes require ready gateway configuration. When not ready, deny supplier-side writes with stable safe error `GATEWAY_NOT_READY`; retain existing rows unchanged.
+- Policy create/edit/deactivate, supplier-default changes, and direct assignment writes require ready gateway configuration. When not ready, deny supplier-side writes with stable safe error `GATEWAY_NOT_READY`; retain existing policy rows unchanged.
 - Policy terms use `PUT` as a complete validated value; a null or blank description clears the optional description. The active flag uses a separate `PATCH`; inactive policies cannot be edited for terms or assigned.
 - A direct assignment write resolves the supplier-customer relationship in supplier scope, verifies the target policy belongs to that supplier and is active, and replaces the current assignment in one transaction.
 - Clearing a direct assignment makes the customer inherit the explicit supplier default or ready-gateway system default when the gateway is ready.
@@ -126,8 +128,8 @@ These endpoints are supplier-facing and permission-checked. They may expose poli
 
 | Operation | Request/response | Behavior |
 | --- | --- | --- |
-| `GET /payment-policies/settings` | `SupplierPaymentSettingsResponse` | Returns safe gateway readiness/capability, explicit broad default if any, fee responsibility, and count of linked customers without a direct policy. It does not insert a row. |
-| `PUT /payment-policies/settings` | Full `SupplierPaymentSettingsRequest` -> response | Replaces broad default and fee responsibility. Available only when the gateway is ready. Required upfront percentage defaults to 100. A null policy type clears the explicit default. |
+| `GET /payment-policies/settings` | `SupplierPaymentSettingsResponse` | Returns safe gateway readiness, explicit broad default if any, and count of linked customers without a direct policy. It does not insert a row. |
+| `PUT /payment-policies/settings` | Full `SupplierPaymentSettingsRequest` -> response | Replaces broad default terms. Available only when the gateway is ready. Required upfront percentage defaults to 100. A null policy type clears the explicit default. |
 | `GET /payment-policies` | `PaymentPolicyResponse[]` | Includes terms, active state, and grouped direct-customer count. |
 | `POST /payment-policies` | `PaymentPolicyRequest` -> response | Creates one reusable named policy; available only when the gateway is ready. |
 | `PUT /payment-policies/{policyId}` | Full `PaymentPolicyRequest` -> response | Replaces all policy terms as one validated value; omitted required-upfront percentage normalizes to 100. |
@@ -140,8 +142,8 @@ Record shapes:
 ```text
 PaymentPolicyRequest(name, description, policyType, requiredUpfrontPercentage)
 PaymentPolicyResponse(id, name, description, policyType, requiredUpfrontPercentage, active, directCustomerCount)
-SupplierPaymentSettingsRequest(defaultPolicyType, defaultRequiredUpfrontPercentage, gatewayFeeResponsibility)
-SupplierPaymentSettingsResponse(gatewayReadiness, customerFeeBearingSupported, customersInheritingDefaultCount, defaultPolicyType, defaultRequiredUpfrontPercentage, gatewayFeeResponsibility)
+SupplierPaymentSettingsRequest(defaultPolicyType, defaultRequiredUpfrontPercentage)
+SupplierPaymentSettingsResponse(gatewayReadiness, customersInheritingDefaultCount, defaultPolicyType, defaultRequiredUpfrontPercentage)
 CustomerPaymentPolicyRequest(policyId)
 CustomerPaymentPolicyResponse(customerId, assignedPolicyId, assignedPolicyName, assignedPolicyType, assignedRequiredUpfrontPercentage)
 ```
@@ -169,20 +171,19 @@ Use the one supplier Payment Policies screen plus the existing supplier customer
 - Existing customer list (`GET /company/customer`): extend `SearchCompanyDto` with `paymentPolicyId` and a mutually exclusive `withoutAssignedPaymentPolicy` filter. The latter finds customers with no direct policy; they use the broad/system default while the gateway is ready and the pay-later path while it is not.
 - Policy summary query returns counts grouped by policy ID. Supplier settings returns `customersInheritingDefaultCount` for relationships whose direct policy is null. Do not add N+1 calls.
 - Policy counts are direct assignments. The default panel separately shows how many customers have no direct policy. When gateway is ready, they use the supplier/system default; when not ready, they use the pay-later checkout path. Do not merge these counts ambiguously.
-- When gateway is not ready, the policy page shows safe gateway readiness first, disables policy/default/fee changes, marks saved settings dormant, and explains that checkout currently follows pay later. Existing data is retained.
+- When gateway is not ready, the policy page shows safe gateway readiness first, disables policy/default changes, marks saved settings dormant, and explains that checkout currently follows pay later. Existing policy data is retained.
 - When gateway is ready, show the automatic default `Require 100% upfront` if the supplier has not set an explicit default. Supplier may change it to pay later or a required percentage.
 - Keep the filter and count interactions responsive on desktop and mobile.
 
-## 9. Gateway readiness and fee responsibility
+## 9. Gateway readiness and provider-managed charges
 
 Payment policy says what the supplier requires only while gateway collection is enabled. B2B Street system administration owns provider configuration. Do not add a duplicate payment-enabled boolean to `CompanySettings`.
 
 Use a provider-neutral capability port, for example `SupplierPaymentCapabilityService`, with safe fields such as:
 
 - readiness state (`READY`, `NOT_CONFIGURED`, `DISABLED`, or another small stable enum);
-- `customerFeeBearingSupported` (`true/false` or `UNKNOWN` when no verified capability exists).
 
-`READY` means admin credentials/configuration exist and are enabled for use. If readiness is not `READY`, checkout resolves `PAY_LATER`; supplier policy and fee settings cannot be changed and saved values are dormant. If readiness returns, stored settings apply again. Customer-paid fee setting is rejected when unsupported or unknown. `SUPPLIER` is the safe default. Slice 2 must also recheck provider and selected-method capability before presenting or charging any customer fee.
+`READY` means admin credentials/configuration exist and are enabled for use. If readiness is not `READY`, checkout resolves `PAY_LATER`; supplier policy settings cannot be changed and saved policy values are dormant. If readiness returns, stored policy settings apply again. Gateway-charge allocation is provider-account-managed and does not belong in the supplier payment capability contract. Slice 3 confirms whether the provider API explicitly requires a fee-bearer input; if required, the adapter obtains it from server-only provider-connection configuration.
 
 The safe readiness query is shared by supplier UI and checkout. Never let the client determine readiness or force the pay-later/required branch.
 
@@ -226,8 +227,8 @@ Add focused tests when coding; do not run or create tests as part of this docume
 10. Supplier policy list returns accurate grouped direct-assignment counts; customer list filters by a specific policy and by unassigned/inheriting-default.
 11. Customer-facing checkout DTO contains only checkout action/amount and never policy IDs/names/source or gateway readiness.
 12. Cross-supplier policy/customer identifiers are denied/not found without leaking data.
-13. No settings row returns supplier-paid fee default and correct readiness-driven broad default without inserting a row.
-14. Customer-paid responsibility cannot be saved when capability is unsupported or unknown; supplier-paid remains available.
+13. No settings row returns the correct readiness-driven broad default without inserting a row.
+14. No supplier/customer fee-bearer configuration or gateway-fee calculation is exposed by the policy contract.
 15. Concurrent updates do not silently overwrite newer policy/settings state; assignment replacement is transactionally consistent.
 16. Liquibase migration and JPA entities match with `ddl-auto: validate`.
 17. Gateway coarse route allows supplier role and leaves company/Owner scope to OM.
@@ -236,8 +237,8 @@ Add focused tests when coding; do not run or create tests as part of this docume
 
 1. Add migration and JPA entities/repositories, including tenant and supplier-scoped constraints.
 2. Add supplier settings/policy DTO records and explicit mappers.
-3. Add readiness-first resolver, company-scoped permissions, policy lifecycle, direct assignment, supplier default, and fee-responsibility operations.
-4. Add safe capability port integration for gateway readiness and fee capability.
+3. Add readiness-first resolver, company-scoped permissions, policy lifecycle, direct assignment, and supplier default operations.
+4. Add safe capability port integration for gateway readiness only.
 5. Add supplier controller endpoints and OpenAPI descriptions.
 6. Extend the existing supplier customer list filter/count query and add supplier customer-menu assignment API wiring.
 7. Add gateway coarse supplier route.
@@ -260,6 +261,6 @@ Implementation has been approved and current source changes cover:
 - `easylyf-gateway`: coarse supplier-role gate for `/om/payment-policies/**`.
 - `b2b-street-client-ui`: supplier Payment Policies screen, existing customer list policy/count filter, and a Payment policy tab on supplier customer detail.
 
-The authoritative gateway configuration service is not present in the current repositories. `PaymentCapabilityConfiguration` therefore supplies a conditional safe fallback that reports `NOT_CONFIGURED` and no customer-fee support. It blocks policy/default/assignment writes and makes checkout resolution `PAY_LATER` until the later admin gateway configuration slice provides a real supplier-scoped `SupplierPaymentCapabilityService` bean. Do not make this fallback report `READY` through a client flag or `CompanySettings`.
+The authoritative gateway configuration service is not present in the current repositories. `PaymentCapabilityConfiguration` therefore supplies a conditional safe fallback that reports `NOT_CONFIGURED`. It blocks policy/default/assignment writes and makes checkout resolution `PAY_LATER` until the later admin gateway configuration slice provides a real supplier-scoped `SupplierPaymentCapabilityService` bean. Do not make this fallback report `READY` through a client flag or `CompanySettings`.
 
 The UI type-check, targeted Oxlint, targeted Prettier checks, and production build passed using installed local package binaries. The prescribed `pnpm` command is unavailable in this shell; equivalent local TypeScript, Oxlint, and Prettier binaries were invoked directly. The current UI OpenAPI snapshot was downloaded from `http://localhost:8082/om/v3/api-docs` and parsed successfully. The supplier browser pass at `http://localhost:5000/app` verified the gateway-not-configured policy page, disabled policy controls, inherited-customer filter/count navigation, and customer policy tab at desktop and 390px viewport widths; no payment-page console errors appeared. Policy creation and direct assignment could not be tested because the capability adapter safely reports `NOT_CONFIGURED`. Backend Gradle verification was not completed: an initial compile could not start because Windows failed to load `native-platform.dll`, and the user then instructed us to skip Gradle compilation. No automated backend test suite was added or run in this slice.
