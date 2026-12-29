@@ -86,7 +86,7 @@ See the implementation design for the storage options and recommendation. Paymen
 
 Slice 2's order-state and amount decisions are recorded: use `PAYMENT_PENDING` until verified payment; a supplier may cancel an unpaid pending order with a reason and immediate stock release; 100% is exact to paise and 1–99% rounds to the nearest rupee (`HALF_UP`); currency is INR. Customer abandonment waits until the current order deadline. A retry after terminal failure/cancellation resets that deadline, with a cap of three attempts total.
 
-Slice 5 owns supplier-applied pre-invoice changes, visible audit history, multiple partial dispatches, short-remainder closure, overship guards, and the invoice-issuance boundary. Customer approval is not required. The original gateway capture remains an advance; refunds, top-ups, and other payment adjustments remain out of scope.
+Slice 5 owns supplier-applied pre-invoice changes, visible audit history, multiple partial shipments, reducing an undelivered remainder through the normal order-amendment flow, overship guards, and the invoice-issuance boundary. Customer approval is not required. The original gateway capture remains an advance; refunds, top-ups, and other payment adjustments remain out of scope.
 
 ## Likely touchpoints
 
