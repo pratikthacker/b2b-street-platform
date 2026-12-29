@@ -1,6 +1,6 @@
 ﻿# Payment Phase 1 — Integrated Slices
 
-This folder is the session-by-session delivery plan for [the Phase 1 payment specification](../phase-1-spec.md). The specification is the product and architecture source of truth; these slice files turn it into five reviewable implementation sessions. If a slice reveals a necessary change to an accepted decision, update the specification and the affected slice together before implementation proceeds.
+This folder is the session-by-session delivery plan for [the Phase 1 payment specification](../phase-1-spec.md). The specification is the product and architecture source of truth; these slice files turn it into five reviewable implementation sessions. Slices 1–4 are implemented; Slices 1–3 are merged to master. If a slice reveals a necessary change to an accepted decision, update the specification and the affected slice together before implementation proceeds.
 
 Each child folder is one session covering refinement, code inspection, implementation, focused verification, and manual review. The slices are ordered by dependency. Slice 1 implementation is complete and its API/resolution contract is carried into Slice 2. Its local OpenAPI snapshot is refreshed, and the browser pass verified the gateway-not-configured flow; ready-gateway editing remains unverified until the admin-managed capability is available.
 
@@ -29,8 +29,8 @@ No blocking product or architecture decisions remain for Slice 3. Before sandbox
 
 1. [Supplier payment policy management](01-supplier-payment-policy/slice.md) — **implementation complete**; policy records, direct customer assignment, default inheritance, and fee-setting contract; maps to ST-PAY-01, ST-PAY-02, and ST-PAY-15. Local OpenAPI snapshot refreshed; gateway-not-configured browser flow verified.
 2. [Checkout payment requirements](02-checkout-payment-requirements/slice.md) — **implementation complete**; cart checkout obligation and order snapshot; maps to ST-PAY-03, ST-PAY-07, and ST-PAY-08.
-3. [Payment attempt and provider flow](03-payment-attempt-provider-flow/slice.md) — **implementation in worktree; compile/static checks and local OpenAPI snapshot complete**; sandbox verification and manual EC2 profile association pending; maps to ST-PAY-04 through ST-PAY-06, ST-PAY-08, ST-PAY-09, ST-PAY-11, ST-PAY-14, and ST-PAY-17.
-4. [Expiry cancellation and shared visibility](04-expiry-cancellation-and-visibility/slice.md) — expiry, cancellation reason, and reconciliation; maps to ST-PAY-10, ST-PAY-12, and ST-PAY-13.
+3. [Payment attempt and provider flow](03-payment-attempt-provider-flow/slice.md) — **implementation merged to master**; sandbox verification and manual EC2 profile association remain pending; maps to ST-PAY-04 through ST-PAY-06, ST-PAY-08, ST-PAY-09, ST-PAY-11, ST-PAY-14, and ST-PAY-17.
+4. [Expiry cancellation and shared visibility](04-expiry-cancellation-and-visibility/slice.md) — **implementation complete**; tenant-wide expiry, supplier cancellation reason, shared visibility, and reconciliation; maps to ST-PAY-10, ST-PAY-12, and ST-PAY-13.
 5. [Order amendments and fulfillment quantities](05-order-amendments-and-fulfillment/slice.md) — versioned supplier changes with audit history, per-dispatch quantities, and advance-only payment visibility; maps to ST-PAY-18 through ST-PAY-21.
 
 The story/task IDs are from Sections 7–8 of the specification. They are traceability pointers, not a requirement that one session implement every listed task if refinement shows a task belongs in another slice.
